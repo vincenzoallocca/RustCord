@@ -1299,7 +1299,7 @@ impl RustCord {
 
     fn ss_set_overwrite(&mut self, channel: Id, d: &OwDraft) {
         if let Some(c) = self.store.channels.get_mut(&channel) {
-            let ow = PermissionOverwrite { id: d.id, kind: json!(d.kind), allow: d.allow.to_string(), deny: d.deny.to_string() };
+            let ow = PermissionOverwrite { id: d.id, kind: d.kind, allow: d.allow, deny: d.deny };
             match c.permission_overwrites.iter_mut().find(|o| o.id == d.id) {
                 Some(slot) => *slot = ow,
                 None => c.permission_overwrites.push(ow),
@@ -4359,7 +4359,7 @@ mod tests {
 
     #[test]
     fn synced_ignores_order() {
-        let ow = |id: u64, allow: u64, deny: u64| PermissionOverwrite { id: Id(id), kind: json!(0), allow: allow.to_string(), deny: deny.to_string() };
+        let ow = |id: u64, allow: u64, deny: u64| PermissionOverwrite { id: Id(id), kind: 0, allow, deny };
         assert!(overwrites_synced(&[ow(1, 1, 0), ow(2, 0, 4)], &[ow(2, 0, 4), ow(1, 1, 0)]));
         assert!(!overwrites_synced(&[ow(1, 1, 0)], &[ow(1, 0, 1)]));
         assert!(!overwrites_synced(&[ow(1, 1, 0)], &[]));

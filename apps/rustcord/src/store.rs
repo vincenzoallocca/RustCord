@@ -68,7 +68,7 @@ pub fn today_start_id() -> Id {
 }
 /// Channels whose messages stay in memory at once (least recently viewed
 /// go first; their newest page is still on disk, see `cache`).
-pub const MAX_LOADED_CHANNELS: usize = 40;
+pub const MAX_LOADED_CHANNELS: usize = 20;
 const TYPING_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Default)]
@@ -4800,7 +4800,7 @@ mod tests {
         let seen = store.channel_rows_shared(gid);
         assert_eq!(rows(&store, gid), ["general"]);
 
-        store.guilds.get_mut(&gid).unwrap().guild.roles[0].permissions = "0".into();
+        store.guilds.get_mut(&gid).unwrap().guild.roles[0].permissions = 0;
         let hidden = store.channel_rows_shared(gid);
         assert!(!Rc::ptr_eq(&seen, &hidden));
         assert!(hidden.is_empty(), "VIEW_CHANNEL gone: the channel leaves the list");

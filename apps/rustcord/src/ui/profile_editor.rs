@@ -318,7 +318,7 @@ fn owned(purchases: &Value, now: chrono::DateTime<chrono::Utc>) -> Vec<Owned> {
             let string = |key: &str| item[key].as_str().filter(|s| !s.is_empty()).map(str::to_string);
             let cosmetic = Cosmetic { sku, asset: string("asset").unwrap_or_default(), palette: string("palette") };
             let (picture, plate) = match kind {
-                DECORATION => (super::decoration_uri(&User { avatar_decoration_data: Some(AvatarDecoration { asset: cosmetic.asset.clone(), sku_id: Some(sku) }), ..Default::default() }, false), None),
+                DECORATION => (super::decoration_uri(&User { avatar_decoration_data: Some(Box::new(AvatarDecoration { asset: cosmetic.asset.clone(), sku_id: Some(sku) })), ..Default::default() }, false), None),
                 EFFECT => (string("thumbnailPreviewSrc"), None),
                 NAMEPLATE => (None, Some(wearing(&cosmetic))),
                 _ => (None, None),
@@ -343,14 +343,14 @@ fn plate_of(c: &Cosmetic) -> Nameplate {
 
 /// Someone wearing nameplate `c` (what the nameplate painter draws from).
 fn wearing(c: &Cosmetic) -> User {
-    User { collectibles: Some(Collectibles { nameplate: Some(plate_of(c)) }), ..Default::default() }
+    User { collectibles: Some(Box::new(Collectibles { nameplate: Some(plate_of(c)) })), ..Default::default() }
 }
 
 /// What your profile (or your profile in `guild`) says now.
 fn current(me: &User, nick: Option<String>, profile: &UserProfile, guild: Option<Id>) -> Draft {
     let meta: Option<&ProfileMeta> = if guild.is_some() { profile.guild_member_profile.as_ref() } else { profile.user_profile.as_ref() };
     let member = profile.guild_member.as_ref().filter(|_| guild.is_some());
-    let decoration = if guild.is_some() { member.and_then(|m| m.avatar_decoration_data.as_ref()) } else { me.avatar_decoration_data.as_ref() };
+    let decoration = if guild.is_some() { member.and_then(|m| m.avatar_decoration_data.as_ref()) } else { me.avatar_decoration_data.as_deref() };
     Draft {
         name: match guild {
             Some(_) => nick.unwrap_or_default(),
@@ -390,17 +390,18 @@ fn extension(hash: &str) -> &'static str {
 fn preview(me: &User, profile: &UserProfile, guild: Option<Id>, d: &Draft, tag: Option<PrimaryGuild>) -> (UserProfile, Option<String>, String) {
     let mut p = profile.clone();
     let mut user = if p.user.username.is_empty() { me.clone() } else { std::mem::take(&mut p.user) };
+    let tag = tag.map(Box::new);
     user.primary_guild = tag.clone();
     user.clan = tag;
     user.collectibles = me.collectibles.clone();
     user.avatar_decoration_data = match (&d.decoration, guild) {
-        (Some(c), _) => Some(AvatarDecoration { asset: c.asset.clone(), sku_id: Some(c.sku) }),
+        (Some(c), _) => Some(Box::new(AvatarDecoration { asset: c.asset.clone(), sku_id: Some(c.sku) })),
         // (A server without its own wears your main one.)
         (None, Some(_)) => me.avatar_decoration_data.clone(),
         (None, None) => None,
     };
     if guild.is_none() {
-        user.collectibles = Some(Collectibles { nameplate: d.nameplate.as_ref().map(plate_of) });
+        user.collectibles = Some(Box::new(Collectibles { nameplate: d.nameplate.as_ref().map(plate_of) }));
     }
     let name = (!d.name.trim().is_empty()).then(|| d.name.trim().to_string());
     match guild {

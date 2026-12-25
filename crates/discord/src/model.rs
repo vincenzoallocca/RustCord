@@ -215,10 +215,15 @@ fn list_or_text<'de, D: Deserializer<'de>, T: de::DeserializeOwned>(d: D) -> Res
             f.write_str("a list, or its JSON text")
         }
         fn visit_seq<A: de::SeqAccess<'de>>(self, seq: A) -> Result<Vec<T>, A::Error> {
-            Vec::<T>::deserialize(de::value::SeqAccessDeserializer::new(seq))
+            let mut list = Vec::<T>::deserialize(de::value::SeqAccessDeserializer::new(seq))?;
+            // (Kept for the whole session: without the room it grew by.)
+            list.shrink_to_fit();
+            Ok(list)
         }
         fn visit_str<E: de::Error>(self, text: &str) -> Result<Vec<T>, E> {
-            serde_json::from_str(text).map_err(E::custom)
+            let mut list: Vec<T> = serde_json::from_str(text).map_err(E::custom)?;
+            list.shrink_to_fit();
+            Ok(list)
         }
         fn visit_unit<E: de::Error>(self) -> Result<Vec<T>, E> {
             Ok(Vec::new())
@@ -492,10 +497,12 @@ pub struct User {
     pub discriminator: Option<String>,
     pub avatar: Option<String>,
     pub bot: bool,
-    pub primary_guild: Option<PrimaryGuild>,
+    /// (Boxed, like the other cosmetics below: most people wear none, and
+    /// there is a `User` in every message, mention and member kept.)
+    pub primary_guild: Option<Box<PrimaryGuild>>,
     /// Older name for `primary_guild`.
-    pub clan: Option<PrimaryGuild>,
-    pub avatar_decoration_data: Option<AvatarDecoration>,
+    pub clan: Option<Box<PrimaryGuild>>,
+    pub avatar_decoration_data: Option<Box<AvatarDecoration>>,
     /// Nitro tier (only sent for your own account): 0 none, 1 Classic,
     /// 2 Nitro, 3 Basic.
     pub premium_type: Option<u8>,
@@ -506,7 +513,7 @@ pub struct User {
     pub system: bool,
     pub public_flags: u64,
     /// Shop cosmetics (nameplate).
-    pub collectibles: Option<Collectibles>,
+    pub collectibles: Option<Box<Collectibles>>,
     /// Nitro display name style (font, effect, colours).
     pub display_name_styles: Option<DisplayNameStyle>,
 }
@@ -931,7 +938,8 @@ pub struct Role {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub colors: Option<RoleColors>,
     pub position: i32,
-    pub permissions: String,
+    #[serde(with = "bits_text")]
+    pub permissions: u64,
     pub icon: Option<String>,
     pub unicode_emoji: Option<String>,
     /// "Display role members separately": its own group in the member list.
@@ -1000,7 +1008,7 @@ impl Role {
     }
 
     pub fn permission_bits(&self) -> u64 {
-        self.permissions.parse().unwrap_or(0)
+        self.permissions
     }
 
     /// The colour its name shows in: `color`, else the first of `colors`
@@ -1062,26 +1070,48 @@ impl User {
     }
 }
 
+/// Permission bits, which Discord sends as text: kept as the number (a big
+/// account has tens of thousands of them), written as text again.
+mod bits_text {
+    use super::*;
+
+    pub fn serialize<S: Serializer>(bits: &u64, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_str(bits)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
+        Ok(String::deserialize(d)?.parse().unwrap_or(0))
+    }
+}
+
+/// An overwrite's `type`: 0 / "role" for roles, 1 / "member" for members.
+fn overwrite_kind<'de, D: Deserializer<'de>>(d: D) -> Result<u8, D::Error> {
+    let kind = Value::deserialize(d)?;
+    Ok(u8::from(kind.as_u64() == Some(1) || kind.as_str() == Some("member")))
+}
+
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default)]
 pub struct PermissionOverwrite {
     pub id: Id,
-    /// 0 / "role" for roles, 1 / "member" for members.
-    #[serde(rename = "type")]
-    pub kind: Value,
-    pub allow: String,
-    pub deny: String,
+    /// 0 for roles, 1 for members.
+    #[serde(rename = "type", deserialize_with = "overwrite_kind")]
+    pub kind: u8,
+    #[serde(with = "bits_text")]
+    pub allow: u64,
+    #[serde(with = "bits_text")]
+    pub deny: u64,
 }
 
 impl PermissionOverwrite {
     pub fn is_member(&self) -> bool {
-        self.kind.as_u64() == Some(1) || self.kind.as_str() == Some("member")
+        self.kind == 1
     }
     pub fn allow_bits(&self) -> u64 {
-        self.allow.parse().unwrap_or(0)
+        self.allow
     }
     pub fn deny_bits(&self) -> u64 {
-        self.deny.parse().unwrap_or(0)
+        self.deny
     }
 }
 
@@ -1779,8 +1809,9 @@ pub struct Message {
     pub webhook_id: Option<Id>,
     pub flags: u64,
     /// "used /command" header on slash-command replies.
-    pub interaction_metadata: Option<InteractionMetadata>,
-    pub poll: Option<Poll>,
+    /// (Boxed, as `activity` is.)
+    pub interaction_metadata: Option<Box<InteractionMetadata>>,
+    pub poll: Option<Box<Poll>>,
     /// An invite to someone's game or Spotify ("Listen Along"). (Boxed, as
     /// most messages have none: a pointer's room in each one.)
     pub activity: Option<Box<MessageActivity>>,
@@ -2083,7 +2114,7 @@ impl Message {
     /// Apply a (possibly partial) MESSAGE_UPDATE payload.
     pub fn apply_partial(&mut self, v: &Value) {
         if let Some(poll) = v.get("poll") {
-            if let Ok(poll) = Option::<Poll>::deserialize(poll) {
+            if let Ok(poll) = Option::<Box<Poll>>::deserialize(poll) {
                 self.poll = poll;
             }
         }
@@ -2435,6 +2466,30 @@ mod guild_image_tests {
             profile.banner_url().as_deref(),
             Some("https://cdn.discordapp.com/discovery-splashes/7/a_banner.gif?size=600")
         );
+    }
+
+    #[test]
+    fn overwrites_keep_discords_json() {
+        let sent = serde_json::json!([
+            { "id": "1", "type": 0, "allow": "1024", "deny": "0" },
+            { "id": "2", "type": 1, "allow": "0", "deny": "18446744073709551615" },
+        ]);
+        let read: Vec<PermissionOverwrite> = serde_json::from_value(sent.clone()).unwrap();
+        assert!(!read[0].is_member() && read[0].allow_bits() == 1024);
+        assert!(read[1].is_member() && read[1].deny_bits() == u64::MAX);
+        assert_eq!(serde_json::to_value(&read).unwrap(), sent);
+        // The older spelling, and bits that can't be read.
+        let old: PermissionOverwrite = serde_json::from_str(r#"{"id":"3","type":"member","allow":"x"}"#).unwrap();
+        assert!(old.is_member() && old.allow_bits() == 0 && old.deny_bits() == 0);
+    }
+
+    #[test]
+    fn the_most_repeated_records_stay_small() {
+        use std::mem::size_of;
+        println!("user {} message {} channel {} role {} overwrite {}", size_of::<User>(), size_of::<Message>(), size_of::<Channel>(), size_of::<Role>(), size_of::<PermissionOverwrite>());
+        assert!(size_of::<PermissionOverwrite>() <= 32);
+        assert!(size_of::<User>() <= 320);
+        assert!(size_of::<Message>() <= 1100);
     }
 
     #[test]
