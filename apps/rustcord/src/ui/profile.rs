@@ -4250,7 +4250,7 @@ impl RustCord {
     /// `PUT /users/@me/clan`. Shown right away; the gateway's USER_UPDATE
     /// confirms it.
     pub fn set_server_tag(&mut self, choice: Option<Id>) {
-        let pg = choice.map(|g| self.primary_guild_of(g));
+        let pg = choice.map(|g| Box::new(self.primary_guild_of(g)));
         self.api("set_server_tag", reqwest::Method::PUT, "/users/@me/clan", Some(super::profile_editor::server_tag_body(choice)));
         if let Some(me) = self.store.me.as_mut() {
             me.primary_guild = pg.clone();

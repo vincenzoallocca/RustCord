@@ -441,7 +441,7 @@ pub struct VoicePrefs {
     /// Custom's Screen Resolution (720, 1080, 1440, or 0 for Source) and Frame Rate.
     pub stream_resolution: u32,
     pub stream_fps: u32,
-    /// Go Live's "Mute stream audio": share the picture without the computer's sound.
+    /// Go Live's "Share Stream Audio" unticked: share the picture without the computer's sound.
     pub mute_stream_audio: bool,
     /// Game Overlay (`overlay/`): Discord's in-game overlay, shown over
     /// games. On for new Windows installs, as in Discord's desktop app (off

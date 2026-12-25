@@ -162,6 +162,12 @@ void main() {
     vec4 texture_in_gamma = texture2D(u_sampler, tc);
 #endif
 
+    // RustCord: the font texture may hold alpha alone (see `upload_texture`);
+    // it is white, premultiplied, so its alpha is all four channels.
+    if (u_font > 0.5) {
+        texture_in_gamma = vec4(texture2D(u_sampler, tc).a);
+    }
+
     // We multiply the colors in gamma space, because that's the only way to get text to look right.
     vec4 frag_color_gamma = v_rgba_in_gamma * texture_in_gamma;
     if (v_shape_kind > 0.5) {

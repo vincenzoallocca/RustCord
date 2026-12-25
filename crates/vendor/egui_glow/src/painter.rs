@@ -717,7 +717,7 @@ impl Painter {
 
                 let data: &[u8] = bytemuck::cast_slice(image.pixels.as_ref());
 
-                self.upload_texture_srgb(delta.pos, image.size, delta.options, data);
+                self.upload_texture(delta.pos, image.size, delta.options, data, false);
             }
             egui::ImageData::Font(image) => {
                 assert_eq!(
@@ -726,6 +726,17 @@ impl Painter {
                     "Mismatch between texture size and texel count"
                 );
 
+                if tex_id == egui::TextureId::default() && delta.pos.is_none() {
+                    self.font_tex_size = image.size;
+                }
+
+                // RustCord: one byte a texel on the GPU too, sent as it is
+                // (dual-source blending means OpenGL 3.3, which has swizzles).
+                if self.dual_source && tex_id == egui::TextureId::default() {
+                    self.upload_texture(delta.pos, image.size, delta.options, &image.pixels, true);
+                    return;
+                }
+
                 let data: Vec<u8> = {
                     crate::profile_scope!("font -> sRGBA");
                     // RustCord: the atlas already holds each texel's opacity
@@ -733,24 +744,23 @@ impl Painter {
                     image.pixels.iter().flat_map(|&a| [a, a, a, a]).collect()
                 };
 
-                if tex_id == egui::TextureId::default() && delta.pos.is_none() {
-                    self.font_tex_size = image.size;
-                }
-
-                self.upload_texture_srgb(delta.pos, image.size, delta.options, &data);
+                self.upload_texture(delta.pos, image.size, delta.options, &data, false);
             }
         };
     }
 
-    fn upload_texture_srgb(
+    /// RustCord: `alpha_only` data is a byte a texel, read as the texel's alpha;
+    /// other data is sRGBA.
+    fn upload_texture(
         &mut self,
         pos: Option<[usize; 2]>,
         [w, h]: [usize; 2],
         options: egui::TextureOptions,
         data: &[u8],
+        alpha_only: bool,
     ) {
         crate::profile_function!();
-        assert_eq!(data.len(), w * h * 4);
+        assert_eq!(data.len(), w * h * if alpha_only { 1 } else { 4 });
         assert!(
             w <= self.max_texture_side && h <= self.max_texture_side,
             "Got a texture image of size {}x{}, but the maximum supported texture side is only {}",
@@ -783,7 +793,14 @@ impl Painter {
             );
             check_for_gl_error!(&self.gl, "tex_parameter");
 
-            let (internal_format, src_format) = if self.is_webgl_1 {
+            let (internal_format, src_format) = if alpha_only {
+                self.gl.tex_parameter_i32(
+                    glow::TEXTURE_2D,
+                    glow::TEXTURE_SWIZZLE_A,
+                    glow::RED as i32,
+                );
+                (glow::R8, glow::RED)
+            } else if self.is_webgl_1 {
                 let format = if self.srgb_textures {
                     glow::SRGB_ALPHA
                 } else {

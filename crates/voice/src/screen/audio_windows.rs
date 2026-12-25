@@ -688,33 +688,60 @@ mod native {
     }
 
     /// One loopback of the shared window's application and what it started (a browser plays
-    /// from a child process). One that refuses before anything was heard, such as a game run
-    /// as administrator, is shared with everything else that plays instead of silently.
+    /// from a child process). One that Windows won't let RustCord hear, such as a game run as
+    /// administrator, is shared with everything else that plays instead of silently. After any
+    /// other failure only the application is tried again: a busy moment must not widen the share.
     fn include_tree(input: &Samples, started: SyncSender<()>, app: u32) -> Result<()> {
         let mut started = Some(started);
-        while !input.stopped() {
-            let result = capture(input, app, PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE, &mut started);
-            match result {
-                Ok(()) => {}
-                Err(error) if started.is_some() && !input.stopped() => {
-                    log::warn!("Go Live: the shared application's sound can't be captured alone ({error}), so every application is heard");
-                    return exclude_tree(input, started);
-                }
-                Err(error) => return Err(error),
+        let mode = PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE;
+        if let Err(error) = capture(input, app, mode, &mut started)
+            && let Some(started) = started.take()
+        {
+            // (Now: a second try could end after the share stopped waiting for its sound.)
+            let _ = started.try_send(());
+            if error.code() == E_ACCESSDENIED && !input.stopped() {
+                log::warn!("Go Live: the shared application's sound can't be captured alone ({error}), so every application is heard");
+                return exclude_tree(input, None);
             }
         }
-        Ok(())
+        persist(input, app, mode, started)
     }
 
     /// One loopback of everything except RustCord's process tree (Windows build 20348+).
-    fn exclude_tree(input: &Samples, mut started: Option<SyncSender<()>>) -> Result<()> {
+    fn exclude_tree(input: &Samples, started: Option<SyncSender<()>>) -> Result<()> {
+        persist(input, std::process::id(), PROCESS_LOOPBACK_MODE_EXCLUDE_TARGET_PROCESS_TREE, started)
+    }
+
+    /// Captures until the share stops. A capture that fails (a busy audio service, an output
+    /// device that changed) is started again, after 250 ms at first and 2 s at most: one bad
+    /// start used to leave the whole share silent. The share itself doesn't wait for that.
+    fn persist(input: &Samples, pid: u32, mode: PROCESS_LOOPBACK_MODE, mut started: Option<SyncSender<()>>) -> Result<()> {
+        let mut naps = 1;
         while !input.stopped() {
-            capture(
-                input,
-                std::process::id(),
-                PROCESS_LOOPBACK_MODE_EXCLUDE_TARGET_PROCESS_TREE,
-                &mut started,
-            )?;
+            let began = Instant::now();
+            let Err(error) = capture(input, pid, mode, &mut started) else {
+                naps = 1;
+                continue;
+            };
+            if input.stopped() {
+                break;
+            }
+            // It worked until now (an activation gives up after 3 s): a new failure, not one more.
+            if began.elapsed() > Duration::from_secs(5) {
+                naps = 1;
+            }
+            match naps {
+                1 => log::warn!("Go Live: system audio stopped after {:?} ({error}), starting it again", began.elapsed()),
+                4 => log::warn!("Go Live: system audio still can't start ({error}), so the share has no sound for now"),
+                _ => {}
+            }
+            if let Some(started) = started.take() {
+                let _ = started.try_send(());
+            }
+            for _ in 0..naps {
+                nap(&input.stop);
+            }
+            naps = (naps * 2).min(8);
         }
         Ok(())
     }
@@ -1293,9 +1320,8 @@ mod native {
                 None,
             )?;
         }
-        if unsafe { client.GetBufferSize()? } as usize > MAX_AUDIO_SAMPLES / 2 {
-            return Err(E_FAIL.into());
-        }
+        // (Not GetBufferSize: a process loopback answers S_OK without filling it in, so a check
+        // of it failed at random. `packets` checks each packet's size.)
         let capture: IAudioCaptureClient = unsafe { client.GetService()? };
         unsafe { client.SetEventHandle(HANDLE(event.as_raw_handle()))? };
         if sink.stopped() {
@@ -1493,6 +1519,35 @@ mod native {
             println!("the application itself: {alone}, another one: {other}");
             assert!(alone > 0.0, "the shared application is heard");
             assert_eq!(other, 0.0, "nothing else is");
+        }
+
+        /// A capture that can't start (here: a mode Windows doesn't know) lets the share go on,
+        /// is tried again, and still ends with it.
+        #[test]
+        fn a_failed_capture_is_retried_until_the_share_ends() {
+            let (send, _heard) = tokio::sync::mpsc::channel(4);
+            let input = Samples {
+                send,
+                stop: Arc::new(AtomicBool::new(false)),
+                ready: Arc::new(AtomicBool::new(true)),
+                epoch: Arc::new(AtomicU64::new(0)),
+                failed: Arc::new(AtomicBool::new(false)),
+            };
+            let (started, start) = sync_channel(1);
+            let worker = {
+                let input = input.clone();
+                std::thread::spawn(move || {
+                    unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).ok().unwrap() };
+                    let ended = persist(&input, 0, PROCESS_LOOPBACK_MODE(99), Some(started)).is_ok();
+                    unsafe { CoUninitialize() };
+                    ended
+                })
+            };
+            start.recv_timeout(Duration::from_secs(4)).expect("the share starts without its sound");
+            std::thread::sleep(Duration::from_millis(600));
+            assert!(!worker.is_finished(), "still trying");
+            input.stop.store(true, Ordering::Release);
+            assert!(worker.join().unwrap());
         }
 
         /// Stale parent ids can loop after id reuse. Unrelated applications in a loop must stay
