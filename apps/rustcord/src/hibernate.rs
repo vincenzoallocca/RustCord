@@ -1,4 +1,4 @@
-//! Game Mode and the tray's memory saving (Settings > System, both off until chosen).
+//! Game Mode and the tray's memory saving (Settings > System; Game Mode is off until chosen).
 //!
 //! - Game Mode: while a game is open, RustCord's window is blank, or shows one chat as plain
 //!   text (`ui/game_mode.rs`).

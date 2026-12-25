@@ -3344,7 +3344,7 @@ impl RustCord {
         if self.drafts.remove(&id).is_some() {
             self.nav_dirty.set(Some(Instant::now()));
         }
-        self.uploads.remove(&id);
+        self.drop_uploads(id);
         self.unread_marker.remove(&id);
         self.calls.remove(&id);
         self.dismissed_calls.remove(&id);
@@ -4675,7 +4675,7 @@ impl RustCord {
         }
         self.notify_plugin_failure();
         if from_box {
-            self.uploads.remove(&channel);
+            self.drop_uploads(channel);
         }
         // (Discord refuses text on a voice message, whatever a plugin added.)
         if out.voice.is_some() {

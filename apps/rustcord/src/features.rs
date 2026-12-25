@@ -1731,7 +1731,7 @@ impl RustCord {
         }
     }
 
-    /// Every file waiting in `channel` goes (a new forum post made or given up).
+    /// Every file waiting in `channel` goes, its preview included (sent or given up).
     pub fn drop_uploads(&mut self, channel: Id) {
         for u in self.uploads.remove(&channel).into_iter().flatten() {
             self.ctx.forget_image(&u.uri);
