@@ -695,11 +695,14 @@ mod native {
         let mut started = Some(started);
         let mode = PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE;
         if let Err(error) = capture(input, app, mode, &mut started)
-            && error.code() == E_ACCESSDENIED
-            && !input.stopped()
+            && let Some(started) = started.take()
         {
-            log::warn!("Go Live: the shared application's sound can't be captured alone ({error}), so every application is heard");
-            return exclude_tree(input, started);
+            // (Now: a second try could end after the share stopped waiting for its sound.)
+            let _ = started.try_send(());
+            if error.code() == E_ACCESSDENIED && !input.stopped() {
+                log::warn!("Go Live: the shared application's sound can't be captured alone ({error}), so every application is heard");
+                return exclude_tree(input, None);
+            }
         }
         persist(input, app, mode, started)
     }
