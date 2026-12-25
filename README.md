@@ -11,6 +11,7 @@ No Electron, no browser engine: one small program that looks and feels like Disc
 <a href="#highlights">⚡ Highlights</a> •
 <a href="#showcase">✨ Showcase</a> •
 <a href="#benchmarks">📊 Benchmarks</a> •
+<a href="#comparison">🆚 Comparison</a> •
 <a href="#quick-start">🛠️ Quick Start</a> •
 <a href="#features">📋 Features</a> •
 <a href="#rencord">🧩 Rencord</a> •
@@ -307,6 +308,63 @@ The official app and Electron-based clients run a full Chromium browser with sev
 Compare them yourself in Task Manager, or open RustCord's **Settings → Process Viewer**, which
 shows what RustCord uses, live.
 
+<a id="comparison"></a>
+## 🆚 Discord, RustCord and this fork
+
+This repository is a fork of [VRonGitHub/RustCord](https://github.com/VRonGitHub/RustCord).
+The [downloads](#downloads) are the original's and don't have the changes below: to get those,
+[build this repository](#quick-start).
+
+<img src="docs/screenshots/game-shelf.png" width="900" alt="This fork's Game Shelf look: servers as named game cases on the left, the call in a red column on the right">
+
+### Speed and memory
+
+Measured on 25 December 2026 on one PC (Core i5-8400, 8 GB of RAM, Windows 11):
+
+| | Discord 1.0.9275 | RustCord 0.4.58 (original) | This fork |
+| --- | --- | --- | --- |
+| Processes | 6 | **1** | **1** |
+| Private memory, logged in | 686–787 MB | not measured | **149 MB** |
+| Private memory, demo mode (mean of 4 runs) | – | 122 MB | **117 MB** |
+| CPU over 10 idle seconds | 156 ms | 0 ms (demo mode) | 0–16 ms |
+| Start to main window | 6.4 s | 0.03–0.7 s (demo mode) | 0.03 s (demo mode, already in the disk cache) |
+| Size on disk | 480 MB | 71 MB | 71 MB |
+
+<sub>Discord was measured 25–35 seconds after it started, this fork after more than 15 minutes, both
+on the same account. The start times aren't like for like: Discord's includes its update check and
+signing in, and demo mode has no account to load. The original and the fork start equally fast.</sub>
+
+### Features
+
+| | Discord | RustCord (original) | This fork |
+| --- | --- | --- | --- |
+| Chat, calls, camera, Go Live, soundboard, overlay | ✅ | ✅ | ✅ |
+| Activities (apps played together in a call) | ✅ | ❌ | ❌ |
+| Colour gradient themes without Nitro | ❌ | ✅ | ✅ |
+| Built-in mods ([Rencord](#rencord)) and Vencord/BetterDiscord themes | ❌ | ✅ | ✅ |
+| UI Themes that change the layout | ❌ | 3 | **4**, with Game Shelf |
+| Server names beside their icons | ❌ | ❌ | ✅ in Game Shelf |
+| The call in a column of its own, with big Mute and Leave buttons | ❌ | ❌ | ✅ in Game Shelf |
+| A message when your stream has no sound | – | ❌ | ✅ |
+| Made and supported by Discord | ✅ | ❌ | ❌ |
+
+### Fixed in this fork
+
+- **Screen sharing without sound:** on Windows 11 the computer's sound failed at random. It is
+  captured again, and a capture that fails is started again.
+- **Hidden sound option:** "Share Stream Audio" is now a visible box in the share window.
+- **Sharing one window could send every application's sound** after a brief failure. Now that only
+  happens when Windows refuses access to that application.
+- **Memory:** pictures you sent stayed in memory; now they leave it. Fewer channels stay loaded,
+  and saving memory in the tray is on by default.
+- **Narrow windows and high zoom:** the member list makes room for the chat, and its button in the
+  header brings it back.
+- **Keyboard and screen readers:** a visible focus ring, Shift + Tab leaves the message box, and
+  servers and switches say their name and state.
+
+Not checked yet: a real Go Live heard by someone else with these changes, and the Linux and macOS
+builds.
+
 <a id="quick-start"></a>
 ## 🛠️ Quick Start (build from source)
 
@@ -573,7 +631,8 @@ Still stuck? [Report it](https://github.com/VRonGitHub/RustCord/issues/new?templ
 
 - Discord's Light, Ash, Dark and Onyx themes, your account's Nitro client theme, every Nitro
   gradient preset, and RGB, whose colours go round the hue wheel
-- UI Themes (Settings → Appearance): Classic, Discord's look; macOS, with a see-through window
+- UI Themes (Settings → Appearance): Game Shelf, the default, with servers as named game cases
+  and your call in a red column; Classic, Discord's look; macOS, with a see-through window
   (Windows 11), a Dock-like server list and rounder controls; or Horizontal, with the server list
   along the top, so the channels and chat get the full width
 - Discord's font (gg sans, downloaded from Discord at the first start), icons and layout sizes, including a resizable sidebar
