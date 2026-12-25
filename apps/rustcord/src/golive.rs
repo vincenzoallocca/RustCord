@@ -1221,6 +1221,9 @@ impl RustCord {
         if self.golive_ui.picking.as_ref().is_some_and(|p| self.voice.as_ref().is_none_or(|v| v.channel != p.channel)) {
             self.golive_ui.picking = None;
         }
+        if voice::take_silent_share() && self.go_live.as_ref().is_some_and(|g| g.audio) {
+            self.toast(crate::i18n::tr("Your stream has no sound: the audio couldn't be captured"), true);
+        }
         self.picked();
         self.game_window_found();
         if let Some(g) = &mut self.go_live {

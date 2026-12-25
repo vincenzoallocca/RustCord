@@ -359,7 +359,10 @@ impl RustCord {
         u.data = out.data;
         u.size = out.size;
         // (A new URI, so the preview shows the new picture.)
-        u.uri = format!("{uri}.{}", out.extension);
+        u.uri = match uri.split_once('#') {
+            Some((file, fit)) => format!("{file}.{}#{fit}", out.extension),
+            None => format!("{uri}.{}", out.extension),
+        };
         rename(&mut u.name, out.extension);
         if let Some(edit) = self.compose.upload_edit.as_mut().filter(|e| e.uri == uri) {
             edit.uri = u.uri.clone();

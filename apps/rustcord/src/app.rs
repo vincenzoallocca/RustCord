@@ -3786,7 +3786,7 @@ impl RustCord {
                 let Some(ch) = self.current_channel else { return };
                 let screen = self.ctx.screen_rect();
                 let frame = self.ctx.cumulative_pass_nr() + 5;
-                let plus = egui::Rect::from_min_size(Pos2::new(crate::ui::GUILD_BAR + crate::ui::SIDEBAR + 20.0, screen.bottom() - 74.0), egui::vec2(44.0, 44.0));
+                let plus = egui::Rect::from_min_size(Pos2::new(crate::ui::ui_theme::rail_width() + crate::ui::SIDEBAR + 20.0, screen.bottom() - 74.0), egui::vec2(44.0, 44.0));
                 let right = Pos2::new(screen.right() - crate::ui::MEMBERS - 60.0, screen.bottom() - 74.0);
                 use crate::features::*;
                 match dev.as_str() {
@@ -5168,15 +5168,18 @@ impl RustCord {
         let base = if self.rencord.theme.base.is_empty() { "dark".to_string() } else { self.rencord.theme.base.clone() };
         let extra = &self.theme_extra;
         let css = [extra.imports.as_str(), &self.theme_css, &extra.quick_imports, &self.rencord.theme.quick_css].join("\n");
+        // Game Shelf brings its own colours in place of Discord's dark ones; a
+        // colour theme picked in RustCord, another base or a CSS theme wins.
+        let shelf = self.prefs.ui_theme.shelf() && base == "dark" && self.prefs.theme_color.is_none();
         if css.trim().is_empty() {
-            self.theme = Theme::preset(&base);
+            self.theme = Theme::preset(if shelf { "shelf" } else { &base });
             self.theme_report = None;
             // The Nitro colour theme: RustCord's own pick (Settings → Appearance),
             // else your account's (a Discord preset or your custom gradient).
             let account_preset = self.client_theme.preset.and_then(crate::style::gradient_preset);
             let preset = match self.prefs.theme_color.as_deref() {
                 Some(c) => c.strip_prefix("preset:").and_then(|id| id.parse().ok()).and_then(crate::style::gradient_preset),
-                None => account_preset,
+                None => account_preset.filter(|_| !shelf),
             };
             let colors: Vec<egui::Color32> = self.client_theme.colors.iter().filter_map(|c| crate::style::parse_hex(c)).collect();
             if let Some(p) = preset {
@@ -5186,7 +5189,7 @@ impl RustCord {
             } else if self.prefs.theme_color.as_deref() == Some(crate::rgb::CHOICE) {
                 let phase = self.rgb.phase();
                 self.theme = self.theme.clone().with_turning_theme(&crate::rgb::gradient(phase), crate::rgb::accent(phase), crate::rgb::ANGLE, crate::rgb::BASE_MIX);
-            } else if self.prefs.theme_color.is_none() && !colors.is_empty() {
+            } else if !shelf && self.prefs.theme_color.is_none() && !colors.is_empty() {
                 // (Without a base mix in the settings: 85, what Discord gives this theme.)
                 self.theme = self.theme.clone().with_client_theme(&colors, self.client_theme.angle, self.client_theme.base_mix.unwrap_or(85.0));
             }
@@ -6582,7 +6585,10 @@ impl eframe::App for RustCord {
             // The pill UI theme's corners, once everything is drawn.
             if crate::ui::ui_theme::current().pills() {
                 crate::ui::ui_theme::round_into_pills(ctx);
+            } else if crate::ui::ui_theme::current().shelf() {
+                crate::ui::ui_theme::square_corners(ctx);
             }
+            crate::ui::focus_ring(ctx, &self.theme);
         }
         // (A call's own window stays as it is in Game Mode.)
         self.call_popout_ui(ctx, paste);

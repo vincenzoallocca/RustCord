@@ -501,6 +501,14 @@ fn tokens(name: &str) -> Tokens {
             control_border: 0.04, critical_text: 0xffa09b, brand_text: 0x94a8ff,
             surface_highest: 0x3f4048, border_normal: 0.2, positive_icon: 0x7ecb94, toast_tint: 0.2,
         },
+        // RustCord's own colours, for the Game Shelf UI theme.
+        "shelf" => Tokens {
+            lowest: 0x0f0b0a, lower: 0x1a1412, low: 0x251d1a, surface_high: 0x2b221e, surface_higher: 0x332824,
+            chat_input: 0x332824, text_default: 0xf4efe6, text_muted: 0xb8aaa0, text_strong: 0xfffaf0,
+            channels: 0xc3b6ac, interactive: 0xcfc3b9, link: 0xf0b35a, mod_normal: 0.18, mod_strong: 0.24, notice_bg: 0x14301f, notice_text: 0xb5e5c4,
+            control_border: 0.12, critical_text: 0xff9a8a, brand_text: 0x9ad6b0,
+            surface_highest: 0x3b2e29, border_normal: 0.24, positive_icon: 0x7ecb94, toast_tint: 0.2,
+        },
         "onyx" => Tokens {
             lowest: 0x000000, lower: 0x000000, low: 0x000000, surface_high: 0x0a0a0c, surface_higher: 0x121214,
             chat_input: 0x101013, text_default: 0xd4d5d8, text_muted: 0x81828a, text_strong: 0xdcdcdf,
@@ -527,9 +535,11 @@ impl Default for Theme {
 impl Theme {
     pub fn preset(name: &str) -> Self {
         let k = tokens(name);
+        let shelf = name == "shelf";
         Self {
             bg_primary: rgb(k.lower),
-            bg_secondary: rgb(k.lowest),
+            // (The shelf's channel list is lighter than the chat.)
+            bg_secondary: rgb(if shelf { k.low } else { k.lowest }),
             bg_secondary_alt: rgb(k.low),
             bg_tertiary: rgb(k.lowest),
             bg_floating: rgb(k.surface_higher),
@@ -547,7 +557,7 @@ impl Theme {
             interactive_active: rgb(k.text_strong),
             interactive_muted: modc(k.mod_strong + 0.15),
             text_link: rgb(k.link),
-            accent: BRAND,
+            accent: if shelf { rgb(0x3b7753) } else { BRAND },
             danger: rgb(0xf23f43),
             channel_default: rgb(k.channels),
             border_subtle: modc(0.12),
@@ -628,6 +638,14 @@ impl Theme {
     /// Brand-coloured text (--brand-360).
     pub fn accent_text(&self) -> Color32 {
         self.brand_shade(rgb(0x949cf7))
+    }
+
+    /// A mention's text over its tint of the accent.
+    pub fn mention_text(&self) -> Color32 {
+        if self.light {
+            return self.controls.brand_text;
+        }
+        self.brand_shade(if self.gradient.is_some() { rgb(0xbbc8ff) } else { rgb(0xa9bbff) })
     }
 
     /// The accent at alpha `a`, blended like CSS `rgba()` (Discord's tinted
@@ -942,6 +960,16 @@ impl Theme {
         ctx.style_mut(|s| accent_visuals(&mut s.visuals, self.accent));
         ctx.data_mut(|d| d.get_temp_mut_or_insert_with(crate::ui::select::theme_id(), || self.clone()).accent = self.accent);
     }
+}
+
+/// WCAG's contrast between two solid colours.
+#[cfg(test)]
+pub fn contrast(a: Color32, b: Color32) -> f32 {
+    let l = |c: Color32| {
+        let [r, g, b, _] = egui::Rgba::from(c).to_array();
+        0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05
+    };
+    (l(a) / l(b)).max(l(b) / l(a))
 }
 
 /// `c` pulled toward grey for Accessibility → Saturation (`amount` 1 = as it

@@ -1674,7 +1674,7 @@ impl RustCord {
         static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         list.push(PendingUpload {
-            uri: format!("bytes://upload/{n}/{name}"),
+            uri: crate::net_images::upload_uri(n, &name),
             is_image: is_image_name(&name),
             spoiler: name.starts_with("SPOILER_"),
             name: name.trim_start_matches("SPOILER_").to_owned(),

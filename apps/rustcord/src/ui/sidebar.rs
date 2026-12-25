@@ -1,5 +1,6 @@
 //! Server bar (folders, badges), channel list, Home (Friends + DMs) and the user panel.
 
+use super::ui_theme::{paint_spine, rail_width, shelf_open, Case, Spine};
 use super::guild_menu::{draw_menu, item, mute_until_label, Row, MUTE_TIMES};
 use super::{acronym, paint_avatar, paint_status_dot};
 use crate::app::{ConnState, RailDrag, RustCord};
@@ -309,7 +310,10 @@ pub fn mention_badge(ui: &Ui, anchor: egui::Pos2, count: u32) {
     let galley = ui.painter().layout_no_wrap(text, bold_font(12.0), Color32::WHITE);
     let w = (galley.size().x + 8.0).max(16.0);
     let r = Rect::from_center_size(anchor, vec2(w, 16.0));
-    // (In lists Discord's badge has no ring.)
+    // (In lists Discord's badge has no ring; on Shelf's red rows it would vanish.)
+    if super::ui_theme::current().shelf() {
+        ui.painter().rect_filled(r.expand(2.0), 10.0, Color32::from_rgb(20, 17, 15));
+    }
     ui.painter().rect_filled(r, 8.0, BADGE_RED);
     ui.painter().galley(r.center() - galley.size() / 2.0, galley, Color32::WHITE);
 }
@@ -340,6 +344,8 @@ struct IconArgs<'a> {
     mentions: u32,
     url: Option<String>,
     label: &'a str,
+    /// Its whole name, for screen readers and the shelf's spine.
+    name: &'a str,
     /// Someone is in one of its voice channels (Discord's speaker badge).
     voice: bool,
 }
@@ -412,6 +418,9 @@ impl RailAxis {
     }
 
     fn icon(self, row: Rect) -> Rect {
+        if shelf_open() {
+            return Rect::from_min_size(row.min + vec2(16.0, 10.5), vec2(28.0, 28.0));
+        }
         let r = self.rect(row);
         self.rect(Rect::from_min_size(pos2(r.center().x - 20.0, r.top()), vec2(40.0, 40.0)))
     }
@@ -428,7 +437,8 @@ impl RailAxis {
         let mut span = self.rect(row);
         span.max.y = self.point(cursor).y;
         let x = span.center().x;
-        let mut bg = Rect::from_min_max(pos2(x - 24.0, span.top() - 4.0), pos2(x + 24.0, span.bottom() - 4.0));
+        let half = if shelf_open() { span.width() / 2.0 - 4.0 } else { 24.0 };
+        let mut bg = Rect::from_min_max(pos2(x - half, span.top() - 4.0), pos2(x + half, span.bottom() - 4.0));
         if let Some(d) = dock {
             let half = 4.0 + 20.0 * d.scale(d.nearest(bg.y_range()));
             bg = Rect::from_min_max(pos2(x - half, d.map(bg.top())), pos2(x + half, d.map(bg.bottom())));
@@ -452,7 +462,8 @@ fn rail_row(ui: &mut Ui, size: egui::Vec2, sense: Sense) -> (Rect, Response) {
 /// for a 40 px icon (selected 40, hovered 20, unread 8, else none), taller
 /// with an icon the Dock has grown.
 fn rail_pill(ui: &Ui, t: &Theme, row: Rect, icon: Rect, h: f32) {
-    if h <= 0.0 {
+    // (On the shelf the spine itself moves out.)
+    if h <= 0.0 || shelf_open() {
         return;
     }
     ui.painter().rect_filled(RailAxis::current().pill(row, icon, h), 4.0, t.header_primary);
@@ -502,8 +513,9 @@ fn rail_row_shown(ui: &Ui, rect: Rect) -> bool {
 /// A server (or Home / Favourites) in the rail: Discord's 40 px squircle,
 /// flush with the row's top, 8 px to the next one.
 fn server_icon(ui: &mut Ui, t: &Theme, a: IconArgs) -> Response {
-    let (rect, resp) = rail_row(ui, vec2(72.0, 48.0), Sense::click());
+    let (rect, resp) = rail_row(ui, vec2(rail_width(), 48.0), Sense::click());
     let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+    super::a11y(&resp, egui::WidgetType::Button, a.name);
     if !rail_row_shown(ui, rect) {
         return resp;
     }
@@ -513,6 +525,11 @@ fn server_icon(ui: &mut Ui, t: &Theme, a: IconArgs) -> Response {
     // (Pressed, the icon shrinks; its selection pill stays.)
     super::press::target(resp.id, icon_rect);
     let hot = a.selected || resp.hovered();
+    let spine = shelf_open().then(|| {
+        // Home and Favourites have no picture and an icon for a label.
+        let case = if a.home || a.label == icon::STAR { Case::Paper } else { Case::Server };
+        paint_spine(ui, rect, rest, Spine { name: a.name, case, selected: a.selected, hovered: resp.hovered(), unread: a.unread, voice: a.voice, badge: a.mentions > 0 })
+    });
     let drawn = a.url.as_deref().is_some_and(|url| paint_rail_picture(ui, icon_rect, url, resp.hovered()));
     if !drawn {
         super::dock::scaled(ui, rest, icon_rect, |ui| {
@@ -520,8 +537,8 @@ fn server_icon(ui: &mut Ui, t: &Theme, a: IconArgs) -> Response {
                 super::home_button::paint(ui, t, rest, icon_rect.width() / rest.width(), hot);
                 return;
             }
-            super::fill_squircle(ui.painter(), rest, if hot { t.accent } else { rail_tile() });
-            let color = if hot { Color32::WHITE } else { t.text_normal };
+            super::fill_squircle(ui.painter(), rest, if spine.is_some() { Color32::from_rgb(26, 20, 18) } else if hot { t.accent } else { rail_tile() });
+            let color = if hot || spine.is_some() { Color32::WHITE } else { t.text_normal };
             if a.url.is_some() {
                 // Still loading: just the tile.
             } else {
@@ -545,8 +562,8 @@ fn server_icon(ui: &mut Ui, t: &Theme, a: IconArgs) -> Response {
         0.0
     };
     rail_pill(ui, t, rect, icon_rect, pill);
-    rail_badge(ui, t, icon_rect, a.mentions);
-    if a.voice {
+    rail_badge(ui, t, spine.unwrap_or(icon_rect), a.mentions);
+    if a.voice && spine.is_none() {
         // 16 px dark circle in the top-right corner, cut out of the icon.
         let c = pos2(icon_rect.right() - 8.0, icon_rect.top() + 8.0);
         let ring = super::theme_surface_color(ui.ctx(), c, super::surface::FRAME, t, t.bg_tertiary);
@@ -560,12 +577,25 @@ fn server_icon(ui: &mut Ui, t: &Theme, a: IconArgs) -> Response {
 /// One of the round buttons under the servers ("Add a Server", "Discover"):
 /// Discord's --background-mod-subtle tile, brand-coloured on hover or while
 /// `on` (its page is open, with a full-height pill), a 20 px icon.
-fn rail_button(ui: &mut Ui, t: &Theme, svg: &'static [u8], key: &str, on: bool) -> Response {
-    let (rect, resp) = rail_row(ui, vec2(72.0, 48.0), Sense::click());
+fn rail_button(ui: &mut Ui, t: &Theme, svg: &'static [u8], key: &str, name: &str, on: bool) -> Response {
+    let (rect, resp) = rail_row(ui, vec2(rail_width(), 48.0), Sense::click());
     let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+    super::a11y(&resp, egui::WidgetType::Button, name);
     let tile = RailAxis::current().icon(rect);
     let drawn = super::dock::Dock::current(ui.ctx()).map_or(tile, |d| d.icon(tile));
     super::press::target(resp.id, drawn);
+    if shelf_open() {
+        let hot = on || resp.hovered();
+        if hot {
+            ui.painter().rect_filled(Rect::from_min_max(rect.min + vec2(8.0, 4.0), rect.max - vec2(10.0, 4.0)), 4.0, t.bg_hover);
+        }
+        let color = if hot { t.header_primary } else { t.interactive_normal };
+        egui::Image::new(super::add_server::tinted_svg(key, svg, t.text_normal)).fit_to_exact_size(vec2(20.0, 20.0)).paint_at(ui, Rect::from_center_size(tile.center(), vec2(20.0, 20.0)));
+        let (x, font) = (tile.right() + 8.0, crate::style::medium(14.0));
+        let name = super::elide_text_emoji(ui, name, &font, rect.right() - 16.0 - x);
+        ui.painter().text(pos2(x, tile.center().y), Align2::LEFT_CENTER, name, font, color);
+        return resp;
+    }
     let fill = if on || resp.hovered() { t.accent } else { crate::style::rgba(151, 151, 159, 31) };
     // (Made at the size the Dock shows it, so it's sharp there too.)
     let made = vec2(20.0, 20.0) * super::dock::sharp_step(drawn.width() / tile.width());
@@ -579,14 +609,22 @@ fn rail_button(ui: &mut Ui, t: &Theme, svg: &'static [u8], key: &str, on: bool) 
 }
 
 /// Collapsed folder: a tinted tile with up to four mini server icons.
-fn folder_tile(ui: &mut Ui, t: &Theme, color: Color32, icons: &[(Option<String>, String)], unread: bool, mentions: u32, plain: bool) -> Response {
-    let (rect, resp) = rail_row(ui, vec2(72.0, 48.0), Sense::click_and_drag());
+#[allow(clippy::too_many_arguments)]
+fn folder_tile(ui: &mut Ui, t: &Theme, name: &str, color: Color32, icons: &[(Option<String>, String)], unread: bool, mentions: u32, plain: bool) -> Response {
+    let (rect, resp) = rail_row(ui, vec2(rail_width(), 48.0), Sense::click_and_drag());
+    super::a11y(&resp, egui::WidgetType::Button, name);
     if !rail_row_shown(ui, rect) {
         return resp;
     }
     let tile = RailAxis::current().icon(rect);
     let drawn = super::dock::Dock::current(ui.ctx()).map_or(tile, |d| d.icon(tile));
     super::press::target(resp.id, drawn);
+    if shelf_open() {
+        let badge = paint_spine(ui, rect, tile, Spine { name, case: Case::Folder(color), selected: false, hovered: resp.hovered(), unread, voice: false, badge: mentions > 0 });
+        ui.painter().text(tile.center(), Align2::CENTER_CENTER, icon::FOLDER, icon_font(20.0), Color32::WHITE);
+        rail_badge(ui, t, badge, mentions);
+        return resp;
+    }
     let mini_px = super::cdn_size(15.0 * ui.ctx().pixels_per_point());
     super::dock::scaled(ui, tile, drawn, |ui| {
         super::fill_squircle(ui.painter(), tile, color.gamma_multiply(0.4));
@@ -710,6 +748,11 @@ fn channel_row_ex(ui: &mut Ui, id: egui::Id, t: &Theme, selected: bool, unread: 
     RowOut { resp, invite, edit, chat, marks }
 }
 
+/// The fill of the row that's open.
+fn selected_fill(t: &Theme) -> Color32 {
+    if super::ui_theme::current().shelf() { super::ui_theme::SHELF_RED } else { t.bg_selected }
+}
+
 /// A channel link. `right`: what its right end shows; the name is cut with
 /// "…" before it, like Discord's. Also gives where Rencord marks go: after
 /// the name, before the badge, the user count or the hover buttons.
@@ -719,8 +762,9 @@ pub(super) fn channel_row(ui: &mut Ui, t: &Theme, selected: bool, unread: bool, 
     super::a11y(&resp, egui::WidgetType::Button, name);
     let inner = Rect::from_min_max(pos2(rect.left() + 8.0, rect.top() + 1.0), pos2(rect.right() - 8.0, rect.bottom() - 1.0));
     let hovered = resp.hovered();
+    let shelf = selected && super::ui_theme::current().shelf();
     let bg = if selected {
-        t.bg_selected
+        selected_fill(t)
     } else if hovered {
         t.bg_hover
     } else {
@@ -729,7 +773,9 @@ pub(super) fn channel_row(ui: &mut Ui, t: &Theme, selected: bool, unread: bool, 
     // Discord's channel link: 32 px tall, 8 px corners, a 20 px icon 8 px in,
     // the name at 36 px in 16 px medium, all in --channels-default.
     ui.painter().rect_filled(inner, 8.0, bg);
-    let fg = if selected {
+    let fg = if shelf {
+        Color32::WHITE
+    } else if selected {
         t.interactive_active
     } else if muted {
         t.interactive_muted
@@ -851,7 +897,7 @@ fn thread_row(ui: &mut Ui, id: egui::Id, t: &Theme, selected: bool, unread: bool
     let inner = Rect::from_min_max(pos2(rect.left() + 36.0, rect.top() + 1.0), pos2(rect.right() - 8.0, rect.bottom() - 1.0));
     let hovered = resp.hovered();
     if selected || hovered {
-        ui.painter().rect_filled(inner, 8.0, if selected { t.bg_selected } else { t.bg_hover });
+        ui.painter().rect_filled(inner, 8.0, if selected { selected_fill(t) } else { t.bg_hover });
     }
     // The spine: down from the row above, round the corner, into the row.
     let stroke = Stroke::new(2.0_f32, t.interactive_muted);
@@ -1018,7 +1064,7 @@ impl RustCord {
         }
         let open = self.applications.open;
         let axis = RailAxis::current();
-        let (rect, r) = rail_row(ui, vec2(72.0, 48.0), Sense::click());
+        let (rect, r) = rail_row(ui, vec2(rail_width(), 48.0), Sense::click());
         let r = r.on_hover_cursor(egui::CursorIcon::PointingHand);
         let tile = axis.icon(rect);
         let drawn = dock.map_or(tile, |d| d.icon(tile));
@@ -1051,7 +1097,7 @@ impl RustCord {
                 )
             });
             let name = j.name.clone();
-            let r = server_icon(ui, t, IconArgs { home: false, selected: self.current_guild == Some(g), unread: false, mentions: 0, url, label: &acronym(&name), voice: false });
+            let r = server_icon(ui, t, IconArgs { home: false, selected: self.current_guild == Some(g), unread: false, mentions: 0, url, label: &acronym(&name), name: &name, voice: false });
             if self.store.join_requests.get(&g).is_some_and(|q| q.status == "REJECTED") {
                 // Discord's lower badge: a red ✕ in the icon's corner.
                 let rest = axis.icon(r.rect);
@@ -1133,7 +1179,7 @@ impl RustCord {
         // below (not while a server or folder is dragged: the drop marks
         // follow the layout).
         let rail = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), list_h));
-        let docked = super::ui_theme::current().dock() || self.rencord.enabled(rencord::plugins::ui_plugins::DOCK_ID).is_some();
+        let docked = !shelf_open() && (super::ui_theme::current().dock() || self.rencord.enabled(rencord::plugins::ui_plugins::DOCK_ID).is_some());
         let dock = super::dock::Dock::update(ui, rail, docked && !dragging);
         super::dock::Dock::set_current(ui.ctx(), dock);
         let scroll = axis.scroll_area(ui, list_h)
@@ -1157,6 +1203,7 @@ impl RustCord {
                         mentions: home_badge,
                         url: None,
                         label: "",
+                        name: crate::i18n::tr(if shelf_open() { "Messages" } else { "Direct Messages" }),
                         voice: false,
                     },
                 );
@@ -1165,7 +1212,7 @@ impl RustCord {
                 }
                 // Rencord's ServerListIndicators, under Home (beside it, along the top).
                 if !indicators.is_empty() {
-                    let size = vec2(72.0, if axis.horizontal { 60.0 } else { 16.0 * indicators.len() as f32 });
+                    let size = vec2(rail_width(), if axis.horizontal { 60.0 } else { 16.0 * indicators.len() as f32 });
                     let (rect, _) = rail_row(ui, size, Sense::hover());
                     let drawn = dock.map_or(rect, |d| d.icon(rect));
                     super::dock::scaled(ui, rect, drawn, |ui| {
@@ -1194,6 +1241,7 @@ impl RustCord {
                                 c.recipients.first().map(|u| u.avatar_or_default(96))
                             },
                             label: &acronym(&name),
+                            name: &name,
                             voice: false,
                         },
                     );
@@ -1219,6 +1267,7 @@ impl RustCord {
                             mentions: favs.iter().map(|c| self.store.mentions(*c)).sum(),
                             url: None,
                             label: icon::STAR,
+                            name: crate::i18n::tr("Favourites"),
                             voice: false,
                         },
                     );
@@ -1236,7 +1285,7 @@ impl RustCord {
                 if self.rencord.enabled(rencord::plugins::ui_plugins::READ_ALL_ID).is_some() {
                     // Rencord's ReadAllNotificationsButton (Vencord's): "Read All"
                     // under Home, in the separator's place, always there like Vencord's.
-                    let (rect, resp) = rail_row(ui, vec2(72.0, if axis.horizontal { 56.0 } else { 22.0 }), Sense::click());
+                    let (rect, resp) = rail_row(ui, vec2(rail_width(), if axis.horizontal { 56.0 } else { 22.0 }), Sense::click());
                     let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Mark all servers as read");
                     let drawn = dock.map_or(rect, |d| d.icon(rect));
                     super::dock::scaled(ui, rect, drawn, |ui| {
@@ -1246,7 +1295,7 @@ impl RustCord {
                     axis.gap(ui, 4.0);
                 } else {
                     // Separator: a 32 px hairline, then 9 px to the first server.
-                    let (rect, _) = rail_row(ui, vec2(72.0, 9.0), Sense::hover());
+                    let (rect, _) = rail_row(ui, vec2(rail_width(), 9.0), Sense::hover());
                     let rect = axis.rect(rect);
                     let (y, half) = dock.map_or((rect.top() + 0.5, 16.0), |d| (d.map(rect.top() + 0.5), 16.0 * d.scale(rect.top())));
                     let ends = [pos2(rect.center().x - half, y), pos2(rect.center().x + half, y)];
@@ -1273,7 +1322,7 @@ impl RustCord {
                     .enabled("MemberCount")
                     .is_some_and(|e| e.settings.bool("toolTip"));
                 let tip_details = self.rencord.enabled(rencord::plugins::server_details::ID).is_some();
-                let next_row = |ui: &Ui| rail_row_shown(ui, Rect::from_min_size(axis.cursor(ui), axis.vec(vec2(72.0, 48.0))));
+                let next_row = |ui: &Ui| rail_row_shown(ui, Rect::from_min_size(axis.cursor(ui), axis.vec(vec2(rail_width(), 48.0))));
                 for (folder_id, name, color, ids) in &rows {
                     // Like Discord: any saved folder (even with one server) is a folder;
                     // loose servers are stored without an id.
@@ -1293,6 +1342,7 @@ impl RustCord {
                                     mentions,
                                     url,
                                     label: &acronym(&gname),
+                                    name: &gname,
                                     voice: shown && in_voice.contains(g),
                                 },
                             );
@@ -1332,7 +1382,7 @@ impl RustCord {
                     let fname = name.clone().unwrap_or_else(|| crate::i18n::tr("Server Folder").into());
                     let expanded = self.expanded_folders.contains(&fid);
                     if expanded {
-                        let (rect, r) = rail_row(ui, vec2(72.0, 48.0), Sense::click_and_drag());
+                        let (rect, r) = rail_row(ui, vec2(rail_width(), 48.0), Sense::click_and_drag());
                         let header = axis.icon(rect);
                         let drawn = dock.map_or(header, |d| d.icon(header));
                         super::press::target(r.id, drawn);
@@ -1340,6 +1390,12 @@ impl RustCord {
                         super::dock::scaled(ui, header, drawn, |ui| {
                             ui.painter().text(header.center(), Align2::CENTER_CENTER, icon::FOLDER, icon_font(22.0), fcolor);
                         });
+                        super::a11y(&r, egui::WidgetType::Button, &fname);
+                        if shelf_open() {
+                            let (x, font) = (header.right() + 8.0, crate::style::medium(14.0));
+                            let name = super::elide_text_emoji(ui, &fname, &font, rect.right() - 12.0 - x);
+                            super::paint_text_emoji(ui, ui.painter(), pos2(x, header.center().y), &name, font, t.header_primary);
+                        }
                         if let Some(first) = ids.first() {
                             drops.push((r.rect, RailDrop::FolderHeader(fid, *first)));
                         }
@@ -1368,6 +1424,7 @@ impl RustCord {
                                     mentions,
                                     url,
                                     label: &acronym(&gname),
+                                    name: &gname,
                                     voice: shown && in_voice.contains(g),
                                 },
                             );
@@ -1411,7 +1468,7 @@ impl RustCord {
                         } else {
                             Vec::new()
                         };
-                        let r = folder_tile(ui, &t, fcolor, &icons, unread, mentions, plain);
+                        let r = folder_tile(ui, &t, &fname, fcolor, &icons, unread, mentions, plain);
                         if mentions > 0 {
                             mention_rects.push(r.rect);
                         }
@@ -1430,11 +1487,11 @@ impl RustCord {
                     }
                 }
                 // Discord's "Add a Server" and "Discover" under the servers.
-                if rail_tip(rail_button(ui, &t, super::add_server::RAIL_ADD, "rail-add", false), &t, crate::i18n::tr("Add a Server")).clicked() {
+                if rail_tip(rail_button(ui, &t, super::add_server::RAIL_ADD, "rail-add", crate::i18n::tr("Add a Server"), false), &t, crate::i18n::tr("Add a Server")).clicked() {
                     add_server = true;
                 }
                 let discovering = self.discover.is_some();
-                if rail_tip(rail_button(ui, &t, super::add_server::RAIL_DISCOVER, "rail-discover", discovering), &t, crate::i18n::tr("Discover")).clicked() {
+                if rail_tip(rail_button(ui, &t, super::add_server::RAIL_DISCOVER, "rail-discover", crate::i18n::tr("Discover"), discovering), &t, crate::i18n::tr("Discover")).clicked() {
                     open_discover = true;
                 }
                 // Discord's bottom padding: the last icon ends 8 px above the panel.
@@ -1585,7 +1642,7 @@ impl RustCord {
                         .unwrap_or(t.accent);
                     if tiles {
                         // The folder's own tile, over its servers.
-                        let (rect, r) = ui.allocate_exact_size(vec2(72.0, 48.0), Sense::click());
+                        let (rect, r) = ui.allocate_exact_size(vec2(rail_width(), 48.0), Sense::click());
                         let tile = Rect::from_min_size(pos2(rect.center().x - 20.0, rect.top()), vec2(40.0, 40.0));
                         super::fill_squircle(ui.painter(), tile, fcolor.gamma_multiply(0.18));
                         ui.painter().text(tile.center(), Align2::CENTER_CENTER, icon::FOLDER, icon_font(22.0), fcolor);
@@ -1616,6 +1673,7 @@ impl RustCord {
                                 mentions,
                                 url,
                                 label: &acronym(&gname),
+                                name: &gname,
                                 voice: in_voice.contains(g),
                             },
                         );
@@ -2711,7 +2769,7 @@ impl RustCord {
                                 super::a11y(&resp, egui::WidgetType::Button, &name);
                                 paint_avatar(ui, av, user.map(|u| u.avatar_or_default(48)), &name);
                                 if self.is_speaking(uid) {
-                                    ui.painter().circle_stroke(av.center(), 13.0, Stroke::new(2.0_f32, Color32::from_rgb(0x23, 0xa5, 0x5a)));
+                                    super::speaking_ring(ui, av);
                                 }
                                 let resp = resp.on_hover_text(&name);
                                 if resp.secondary_clicked() {
@@ -2760,7 +2818,7 @@ impl RustCord {
                             paint_avatar(ui, av, user.as_ref().map(|u| u.avatar_or_default(48)), &uname);
                             // Green ring while they talk (in the call you are in).
                             if self.is_speaking(uid) {
-                                ui.painter().circle_stroke(av.center(), av.width() / 2.0 + 1.0, Stroke::new(2.0_f32, Color32::from_rgb(0x23, 0xa5, 0x5a)));
+                                super::speaking_ring(ui, av);
                             }
                             let mut flags = self.store.voice_flags_in(*id, uid);
                             if Some(uid) == self.store.me_id() && self.voice.as_ref().is_some_and(|v| v.channel == *id) {
@@ -2949,7 +3007,7 @@ impl RustCord {
         let inner = rect.shrink2(vec2(8.0, 1.0));
         let sel = self.friends_open && !self.requests_open && self.store_page.is_none();
         if sel || resp.hovered() {
-            ui.painter().rect_filled(inner, 8.0, if sel { t.bg_selected } else { t.bg_hover });
+            ui.painter().rect_filled(inner, 8.0, if sel { selected_fill(t) } else { t.bg_hover });
         }
         let fg = if sel { t.text_normal } else if resp.hovered() { t.interactive_hover } else { t.text_muted };
         super::paint_icon(ui.painter(), Rect::from_center_size(pos2(inner.left() + 18.0, inner.center().y), vec2(20.0, 20.0)), icon::FRIENDS, fg);
@@ -2991,7 +3049,7 @@ impl RustCord {
                     Some(p) => !self.requests_open && self.store_page == Some(p),
                 };
             if selected || resp.hovered() {
-                ui.painter().rect_filled(inner, 8.0, if selected { t.bg_selected } else { t.bg_hover });
+                ui.painter().rect_filled(inner, 8.0, if selected { selected_fill(t) } else { t.bg_hover });
             }
             let fg = if selected { t.text_normal } else if resp.hovered() { t.interactive_hover } else { t.text_muted };
             ui.painter().text(pos2(inner.left() + 18.0, inner.center().y), Align2::CENTER_CENTER, glyph, icon_font(20.0), fg);
@@ -3074,7 +3132,7 @@ impl RustCord {
             super::a11y(&resp, egui::WidgetType::Button, &name);
             let inner = Rect::from_min_max(pos2(rect.left() + 8.0, rect.top() + 1.0), pos2(rect.right() - 8.0, rect.bottom() - 1.0));
             let bg = if selected {
-                t.bg_selected
+                selected_fill(t)
             } else if resp.hovered() {
                 t.bg_hover
             } else {
@@ -3183,7 +3241,7 @@ impl RustCord {
                 ui.painter().set(plate_slot, egui::Shape::Vec(shapes));
             }
             if let Some(sub) = &sub {
-                sub.paint(ui, &painter, pos2(inner.left() + 52.0, inner.center().y + 9.0), t.text_muted);
+                sub.paint(ui, &painter, pos2(inner.left() + 52.0, inner.center().y + 9.0), if selected && super::ui_theme::current().shelf() { t.header_primary } else { t.text_muted });
             }
             mention_badge(ui, pos2(inner.right() - 16.0, inner.center().y), mentions);
             if resp.hovered() && !selected {
@@ -3544,7 +3602,7 @@ impl RustCord {
         }
         // Green ring while you talk in a call, like the channel list's.
         if self.store.me_id().is_some_and(|id| self.is_speaking(id)) {
-            ui.painter().circle_stroke(av.center(), av.width() / 2.0 + 1.0, Stroke::new(2.0_f32, Color32::from_rgb(0x23, 0xa5, 0x5a)));
+            super::speaking_ring(ui, av);
         }
         // The ring is Discord's cut-out: the panel's own colour under the dot.
         let dot = av.right_bottom() - vec2(5.0, 5.0);

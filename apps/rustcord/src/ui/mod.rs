@@ -2,6 +2,7 @@
 
 mod badge_notice;
 mod call;
+pub mod call_shelf;
 pub(crate) mod call_popout;
 mod chat;
 pub(crate) mod chat_cache;
@@ -410,6 +411,7 @@ impl RustCord {
         // The Horizontal UI theme: the server list runs along the top, over
         // the channel list and the chat.
         let horizontal = ui_theme::current().horizontal();
+        ui_theme::fit_shelf(ctx.screen_rect().width());
         let rail_frame = Frame::none().fill(fill(t.bg_tertiary));
         let guild_bar = |ui: &mut Ui| {
             paint_theme_surface(ctx, ui.painter(), ui.max_rect(), 0.0, surface::FRAME, &t);
@@ -419,7 +421,7 @@ impl RustCord {
             TopBottomPanel::top("guild_row").exact_height(GUILD_BAR).show_separator_line(false).frame(rail_frame).show(ctx, guild_bar);
         } else {
             SidePanel::left("guild_bar")
-                .exact_width(GUILD_BAR)
+                .exact_width(ui_theme::rail_width())
                 .resizable(false)
                 .show_separator_line(false)
                 .frame(rail_frame)
@@ -442,7 +444,7 @@ impl RustCord {
                     f.id.is_some_and(|id| self.expanded_folders.contains(&id))
                         && f.guild_ids.iter().any(|g| self.store.guilds.contains_key(g))
                 });
-                let target = if open { GUILD_BAR } else { 0.0 };
+                let target = if open { ui_theme::rail_width() } else { 0.0 };
                 // The slide costs egui a second pass per frame while it runs:
                 // the chat re-wraps at each width, and `ui::chat` asks for a
                 // discard to stay pinned to the bottom (see `chat height
@@ -600,6 +602,7 @@ impl RustCord {
         }
         self.perf.add("right panel", start);
         let start = std::time::Instant::now();
+        let call_was = call_shelf::begin();
         CentralPanel::default()
             .frame(Frame::none().fill(fill(t.bg_primary)))
             .show(ctx, |ui| {
@@ -622,6 +625,10 @@ impl RustCord {
                     self.chat_ui(ui)
                 }
             });
+        // (The lists left of the chat were laid out for the other one.)
+        if call_shelf::shown() != call_was {
+            ctx.request_repaint();
+        }
         if let Some(edge) = split_edge {
             split_grip(ctx, edge);
         }
@@ -649,7 +656,7 @@ impl RustCord {
             let top = content.top() + 0.5;
             frame.line_segment([pos2(content.left(), top), pos2(content.right(), top)], border);
         } else {
-            frame.rect_stroke(content, egui::Rounding { nw: 8.0, ..Default::default() }, border);
+            frame.rect_stroke(content, egui::Rounding { nw: if ui_theme::current().shelf() { 0.0 } else { 8.0 }, ..Default::default() }, border);
         }
 
         // (Over an application's page: as wide as over the channel list.)
@@ -758,6 +765,17 @@ impl RustCord {
     /// Under the chat header, beside the chat: the member list (server text
     /// channels and group DMs) or the DM's profile, unless search / a new
     /// thread has the window's right side.
+    /// Whether a member list switched on or off by `pref` shows. In a window
+    /// too narrow for it and the chat it is closed until the header's button
+    /// opens it there, which the preference doesn't remember.
+    pub(super) fn members_shown(&self, pref: bool) -> bool {
+        if self.members_crowd() { self.ctx.data(|d| d.get_temp(members_peek())).unwrap_or(false) } else { pref }
+    }
+
+    pub(super) fn members_crowd(&self) -> bool {
+        self.ctx.screen_rect().width() - self.prefs.sidebar_width.clamp(SIDEBAR_MIN, SIDEBAR_MAX) < MEMBERS + MIN_CHAT
+    }
+
     pub(crate) fn chat_side_panel(&mut self, ui: &mut Ui) {
         let t = self.theme.clone();
         if self.search.is_some() || self.compose.new_thread.as_ref().is_some_and(|d| Some(d.channel) == self.current_channel) || self.split_thread().is_some() {
@@ -785,7 +803,7 @@ impl RustCord {
                     ui.painter().vline(r.left() + 0.5, r.y_range(), Stroke::new(1.0_f32, t.border_subtle));
                     self.mod_view_ui(ui);
                 });
-        } else if let Some(ch) = group.filter(|_| self.prefs.show_group_members) {
+        } else if let Some(ch) = group.filter(|_| self.members_shown(self.prefs.show_group_members)) {
             let region = ui.available_rect_before_wrap();
             let panel = if left { SidePanel::left("group_members") } else { SidePanel::right("group_members") };
             panel
@@ -799,12 +817,12 @@ impl RustCord {
                         let r = ui.max_rect();
                         let x = if left { r.right() - 0.5 } else { r.left() + 0.5 };
                         ui.painter().vline(x, r.y_range(), Stroke::new(1.0_f32, t.border_subtle));
-                        self.group_member_list_ui(ui, ch)
+                        self.under_call(ui, |s, ui| s.group_member_list_ui(ui, ch))
                     });
                     self.member_list_grip(ui, region);
                 });
         } else if in_guild_text && self.current_channel.is_some_and(|ch| {
-            if self.is_thread(ch) { self.thread_roster_open(ch) } else { self.prefs.show_members }
+            if self.is_thread(ch) { self.thread_roster_open(ch) } else { self.members_shown(self.prefs.show_members) }
         }) {
             let region = ui.available_rect_before_wrap();
             let panel = if left { SidePanel::left("member_list") } else { SidePanel::right("member_list") };
@@ -820,11 +838,13 @@ impl RustCord {
                         let r = ui.max_rect();
                         let x = if left { r.right() - 0.5 } else { r.left() + 0.5 };
                         ui.painter().vline(x, r.y_range(), Stroke::new(1.0_f32, t.border_subtle));
-                        if let Some(ch) = self.current_channel.filter(|&ch| self.is_thread(ch)) {
-                            self.thread_roster_ui(ui, ch);
-                        } else {
-                            self.member_list_ui(ui);
-                        }
+                        self.under_call(ui, |s, ui| {
+                            if let Some(ch) = s.current_channel.filter(|&ch| s.is_thread(ch)) {
+                                s.thread_roster_ui(ui, ch);
+                            } else {
+                                s.member_list_ui(ui);
+                            }
+                        });
                     });
                     self.member_list_grip(ui, region);
                 });
@@ -838,8 +858,17 @@ impl RustCord {
                 .frame(Frame::none().fill(t.page(t.bg_primary)))
                 .show_inside(ui, |ui| {
                     side_surface(&ctx, ui, &t);
-                    self.dm_profile_panel(ui, &user)
+                    self.under_call(ui, |s, ui| {
+                        s.dm_profile_panel(ui, &user);
+                    })
                 });
+        } else if self.call_shelf_wanted() {
+            let panel = if left { SidePanel::left("call_shelf") } else { SidePanel::right("call_shelf") };
+            panel.exact_width(MEMBERS).resizable(false).show_separator_line(false).frame(Frame::none()).show_inside(ui, |ui| {
+                let full = ui.max_rect();
+                self.call_column(ui, full, true);
+                ui.advance_cursor_after_rect(full);
+            });
         }
     }
 
@@ -850,10 +879,16 @@ impl RustCord {
         58.0 + self.voice_panel_full() * self.voice_panel_risen() + self.spotify_panel_height()
     }
 
-    /// "Voice Connected"'s full height in the user panel (0 outside a call).
+    /// "Voice Connected"'s full height in the user panel (0 outside a call
+    /// or while the call has its own column).
     fn voice_panel_full(&self) -> f32 {
+        if self.voice.is_some() && !call_shelf::shown() { self.voice_plate_height() } else { 0.0 }
+    }
+
+    /// The call panel's height, its margins included.
+    fn voice_plate_height(&self) -> f32 {
         let timer = if self.call_timer_since().is_some() { crate::voice_call::CALL_TIMER_LINE } else { 0.0 };
-        if self.voice.is_some() { crate::voice_call::VOICE_PANEL_H + timer } else { 0.0 }
+        crate::voice_call::VOICE_PANEL_H + timer
     }
 
     /// How far "Voice Connected" has risen into the user panel, 0 to 1: as
@@ -889,7 +924,7 @@ impl RustCord {
         let t = self.theme.clone();
         let screen = ctx.screen_rect();
         // In a call, Discord's "Voice Connected" box sits on top of it.
-        let in_voice = self.voice.is_some();
+        let in_voice = self.voice_panel_full() > 0.0;
         let h = self.user_panel_height();
         // 8 px in from the window's left edge and the sidebar's right edge.
         let rect = Rect::from_min_size(pos2(screen.left() + 8.0, screen.bottom() - 8.0 - h), vec2((sidebar_right - screen.left() - 16.0).max(200.0), h));
@@ -963,6 +998,45 @@ fn slid_in<R>(ui: &mut Ui, dx: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
     let r = add(&mut inner);
     ui.advance_cursor_after_rect(full);
     r
+}
+
+/// The narrowest chat a member list may leave.
+const MIN_CHAT: f32 = 320.0;
+
+/// Whether the member list was opened in a window too narrow for it.
+pub(super) fn members_peek() -> egui::Id {
+    egui::Id::new("members_peek")
+}
+
+/// The ring of somebody who talks, around their avatar.
+pub fn speaking_ring(ui: &Ui, av: Rect) {
+    let round = if ui_theme::current().shelf() { 4.0 } else { av.width() / 2.0 + 1.0 };
+    ui.painter().rect_stroke(av.expand(1.0), round, Stroke::new(2.0_f32, Color32::from_rgb(0x23, 0xa5, 0x5a)));
+}
+
+/// A ring around the focused control while the keyboard moves the focus, over
+/// whatever drew it. (A text field has its caret; a message has its own ring.)
+pub fn focus_ring(ctx: &egui::Context, t: &Theme) {
+    let by_key = egui::Id::new("focus_by_key");
+    let (tab, pointer) = ctx.input(|i| (i.key_pressed(egui::Key::Tab), i.pointer.any_pressed()));
+    if tab || pointer {
+        ctx.data_mut(|d| d.insert_temp(by_key, tab && !pointer));
+    }
+    if !ctx.data(|d| d.get_temp(by_key)).unwrap_or(false) {
+        return;
+    }
+    let Some(r) = ctx.memory(|m| m.focused()).filter(|id| egui::TextEdit::load_state(ctx, *id).is_none()).and_then(|id| ctx.read_response(id)) else { return };
+    if r.interact_rect.is_positive() {
+        let layer = egui::LayerId::new(Order::Tooltip, egui::Id::new("focus_ring"));
+        ctx.layer_painter(layer).rect_stroke(r.interact_rect.expand(1.0), 4.0, Stroke::new(2.0_f32, t.header_primary));
+    }
+}
+
+/// How far on a switch is drawn, 0 to 1 (at once under Reduced Motion), named
+/// a switch that is on or off for screen readers.
+pub fn switch_state(ui: &Ui, resp: &Response, on: bool, label: &str) -> f32 {
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, resp.enabled(), on, label));
+    if motion::enabled() { ui.ctx().animate_bool(resp.id, on) } else { on as u8 as f32 }
 }
 
 /// A title bar button's glyph (`cmd` 0 close, 1 maximize or restore, 2
@@ -2207,6 +2281,9 @@ impl SizedOffScreen for egui::Area {
 /// Discord's server-icon shape ("blob mask"): a squircle whose corners are
 /// three cubic curves, from its 40 × 40 SVG path, as a convex outline of `r`.
 pub fn squircle(r: Rect) -> Vec<egui::Pos2> {
+    if ui_theme::current().shelf() {
+        return vec![r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom()];
+    }
     // Top-left corner, from the left edge up to the top edge (units of 40).
     const SEGS: [[(f32, f32); 4]; 3] = [
         [(0.0, 17.4545), (0.0, 11.3449), (0.0, 8.29005), (1.18902, 5.95647)],
@@ -2943,7 +3020,7 @@ pub fn paint_avatar(ui: &Ui, rect: Rect, url: Option<String>, name: &str) {
     match url {
         Some(url) => egui::Image::new(url).texture_options(SMOOTH).rounding(r).paint_at(ui, rect),
         None => {
-            ui.painter().circle_filled(rect.center(), r, color_for(name));
+            ui.painter().rect_filled(rect, r, color_for(name));
             let initial: String = name.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default();
             ui.painter().text(
                 rect.center(),
@@ -3308,7 +3385,7 @@ pub fn toggle_switch(ui: &mut Ui, on: &mut bool, t: &Theme) -> Response {
         *on = !*on;
         resp.mark_changed();
     }
-    let how_on = ui.ctx().animate_bool(resp.id, *on);
+    let how_on = switch_state(ui, &resp, *on, "");
     let bg = if *on { Color32::from_rgb(0x23, 0xa5, 0x5a) } else { t.interactive_muted };
     ui.painter().rect_filled(rect, 12.0, bg);
     let x = egui::lerp((rect.left() + 12.0)..=(rect.right() - 12.0), how_on);
@@ -3434,9 +3511,6 @@ pub fn ctx_menu_border(t: &Theme) -> Color32 {
     }
 }
 
-/// Discord's red menu label (Block, Leave, Delete…).
-pub const MENU_DANGER: Color32 = Color32::from_rgb(251, 155, 152);
-
 /// A [`ctx_row`] right slot left empty for a checkbox or radio the caller
 /// paints there (the row is then 36 px tall, like Discord's).
 pub const CTX_CONTROL: &str = "";
@@ -3471,7 +3545,7 @@ pub fn ctx_row(ui: &mut Ui, t: &Theme, left: Option<&str>, label: &str, right: O
     let (fg, icon_c) = if !enabled {
         (t.text_muted.gamma_multiply(0.6), t.text_muted.gamma_multiply(0.6))
     } else if danger {
-        if hovered { (Color32::WHITE, Color32::WHITE) } else { (MENU_DANGER, MENU_DANGER) }
+        if hovered { (Color32::WHITE, Color32::WHITE) } else { (t.controls.critical_text, t.controls.critical_text) }
     } else if hovered {
         (t.header_primary, t.header_primary)
     } else {
