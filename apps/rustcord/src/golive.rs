@@ -359,7 +359,7 @@ struct StreamCell {
 }
 
 /// Discord's Go Live window: the monitors and windows you can share, with a
-/// still of each. Stream Mode, quality and "Mute stream audio" live in the
+/// still of each. Stream Mode, quality and "Share Stream Audio" live in the
 /// Voice & Video preferences (voice.json), so the next stream starts with them.
 pub struct SharePicker {
     sources: Option<Result<Vec<voice::ScreenSource>, String>>,
@@ -2062,34 +2062,34 @@ impl RustCord {
                     if resp.clicked() {
                         pk.options = if open { None } else { Some((now, None)) };
                     }
+                    // Whether the sound goes along, in plain sight beside the gear
+                    // (Discord hides it in Options, as "Mute stream audio").
+                    let sound = crate::i18n::tr("Share Stream Audio");
+                    let sound_width = p.layout_no_wrap(sound.to_owned(), medium(14.0), t.text_normal).size().x + 50.0;
+                    let sound_row = Rect::from_min_size(pos2(gear.left() - 12.0 - sound_width, row.top() + 2.0), vec2(sound_width, 36.0));
+                    if menu_check(&mut ui.new_child(egui::UiBuilder::new().max_rect(sound_row)), &t, sound, !mute).clicked() {
+                        mute = !mute;
+                    }
                     // What the stream will be, on the left: the Stream Mode, and
                     // under it what that streams at ("Smoother video • 720p • 30fps").
-                    let text = p.with_clip_rect(row.with_max_x(row.right() - 72.0).intersect(p.clip_rect()));
+                    let text = p.with_clip_rect(row.with_max_x(sound_row.left() - 12.0).intersect(p.clip_rect()));
                     let title = text.layout_no_wrap(crate::i18n::tr(preset_name(preset)).into(), bold_font(16.0), t.header_primary);
                     text.galley(pos2(row.left(), row.top() + 1.0), title, t.header_primary);
-                    // (text, with the red "muted" speaker before it)
-                    let mut parts: Vec<(String, bool)> = Vec::new();
+                    let mut parts: Vec<String> = Vec::new();
                     match preset {
-                        PRESET_GAMING => parts.push((crate::i18n::tr("Smoother video").into(), false)),
-                        PRESET_SCREENSHARE => parts.push((crate::i18n::tr("Clearer text").into(), false)),
+                        PRESET_GAMING => parts.push(crate::i18n::tr("Smoother video").into()),
+                        PRESET_SCREENSHARE => parts.push(crate::i18n::tr("Clearer text").into()),
                         _ => {}
                     }
-                    parts.push((resolution_label(quality.max_height), false));
-                    parts.push((format!("{}fps", quality.fps), false));
-                    if mute {
-                        parts.push((crate::i18n::tr("Stream Muted").into(), true));
-                    }
+                    parts.push(resolution_label(quality.max_height));
+                    parts.push(format!("{}fps", quality.fps));
                     let (mut x, y) = (row.left(), row.top() + 31.0);
-                    for (i, (part, muted)) in parts.into_iter().enumerate() {
+                    for (i, part) in parts.into_iter().enumerate() {
                         if i > 0 {
                             let dot = text.layout_no_wrap("\u{2022}".into(), medium(12.0), overlay(0.12));
                             let w = dot.size().x;
                             text.galley(pos2(x + 8.0, y - dot.size().y / 2.0), dot, overlay(0.12));
                             x += w + 16.0;
-                        }
-                        if muted {
-                            text.text(pos2(x + 6.0, y), Align2::CENTER_CENTER, crate::style::icon::MUTE, icon_font(12.0), crate::ui::voice_menu::MUTED_RED);
-                            x += 16.0;
                         }
                         let g = text.layout_no_wrap(part, medium(12.0), t.text_muted);
                         let w = g.size().x;
@@ -2145,7 +2145,7 @@ impl RustCord {
                         // As wide as its longest line needs (Discord's menus grow
                         // to fit, up to 320), the room for the radio or box included.
                         let label = |text: &str, size: f32| ui.painter().layout_no_wrap(text.to_owned(), crate::style::medium(size), Color32::WHITE).size().x;
-                        let longest = ["Screen Resolution", "Frame Rate", "Mute stream audio"]
+                        let longest = ["Screen Resolution", "Frame Rate"]
                             .into_iter()
                             .chain(PICKS_APPS.then_some("Stream Audio"))
                             .chain(modes.iter().map(|(value, _)| preset_name(*value)))
@@ -2173,15 +2173,8 @@ impl RustCord {
                                 }
                             }
                         }
-                        menu_separator(ui, &t);
-                        let resp = menu_check(ui, &t, crate::i18n::tr("Mute stream audio"), mute);
-                        if resp.hovered() {
-                            sub = None;
-                        }
-                        if resp.clicked() {
-                            mute = !mute;
-                        }
                         if PICKS_APPS && !mute {
+                            menu_separator(ui, &t);
                             let resp = menu_submenu_row(ui, &t, crate::i18n::tr("Stream Audio"), sub.is_some_and(|(s, _)| s == OptionsSub::Apps));
                             if resp.hovered() || resp.clicked() {
                                 sub = Some((OptionsSub::Apps, resp.rect.top()));
@@ -2424,6 +2417,7 @@ pub(crate) fn menu_radio(ui: &mut Ui, t: &Theme, label: &str, detail: Option<&st
 /// A menu row with Discord's checkbox on the right.
 fn menu_check(ui: &mut Ui, t: &Theme, label: &str, on: bool) -> egui::Response {
     let (row, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, on, label));
     let p = ui.painter();
     if resp.hovered() {
         p.rect_filled(row, 4.0, overlay(0.16));
