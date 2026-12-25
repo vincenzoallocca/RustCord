@@ -1,7 +1,9 @@
 //! Whole-UI themes (Settings → Appearance → UI Themes): how RustCord's
 //! interface is shaped and how it moves, on top of its colour theme.
 //!
-//! Classic is Discord's own look and the default. macOS turns the server
+//! Game Shelf is RustCord's own look and the default: servers are the printed
+//! spines of game cases, corners are square and a call is a red column (see
+//! `call_shelf.rs`). Classic is Discord's look. macOS turns the server
 //! list into a Dock that magnifies under the pointer (see `dock.rs`), gives
 //! buttons, rows and fields rounder corners (not the chat), and makes the
 //! window see-through where the system can blur what is behind it (see
@@ -9,7 +11,7 @@
 //! the server list along the top of the window (issue #377), so the channel
 //! list and the chat get its whole width.
 
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 use eframe::egui::{self, pos2, vec2, Align2, Color32, Rect, Sense, Stroke, Ui};
 
@@ -17,22 +19,26 @@ use crate::style::{icon, icon_font, Theme};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum UiTheme {
-    #[default]
     Classic,
     MacOs,
     Horizontal,
+    #[default]
+    Shelf,
 }
 
 impl UiTheme {
     /// In the order Settings shows them.
-    pub const ALL: [UiTheme; 3] = [UiTheme::Classic, UiTheme::MacOs, UiTheme::Horizontal];
+    pub const ALL: [UiTheme; 4] = [UiTheme::Shelf, UiTheme::Classic, UiTheme::MacOs, UiTheme::Horizontal];
 
     /// The name saved in prefs.json.
     fn key(self) -> &'static str {
         match self {
-            UiTheme::Classic => "classic",
+            // ("classic" was saved by every RustCord before Game Shelf, picked or
+            // not, so it reads as the default.)
+            UiTheme::Classic => "discord",
             UiTheme::MacOs => "macos",
             UiTheme::Horizontal => "horizontal",
+            UiTheme::Shelf => "shelf",
         }
     }
 
@@ -40,7 +46,8 @@ impl UiTheme {
         match key {
             "macos" => UiTheme::MacOs,
             "horizontal" => UiTheme::Horizontal,
-            _ => UiTheme::Classic,
+            "discord" => UiTheme::Classic,
+            _ => UiTheme::Shelf,
         }
     }
 
@@ -50,6 +57,7 @@ impl UiTheme {
             UiTheme::Classic => crate::i18n::tr("Classic").to_string(),
             UiTheme::MacOs => "macOS".to_string(),
             UiTheme::Horizontal => crate::i18n::tr("Horizontal").to_string(),
+            UiTheme::Shelf => crate::i18n::tr("Game Shelf").to_string(),
         }
     }
 
@@ -58,6 +66,7 @@ impl UiTheme {
             UiTheme::Classic => "Discord's own look.",
             UiTheme::MacOs => "A see-through window, pill-shaped controls and a server list that magnifies like the Dock.",
             UiTheme::Horizontal => "The server list runs along the top, leaving the full width to the channels and chat.",
+            UiTheme::Shelf => "Servers as game cases with their names, square corners and your call in a red column.",
         }
     }
 
@@ -80,6 +89,11 @@ impl UiTheme {
     pub fn horizontal(self) -> bool {
         self == UiTheme::Horizontal
     }
+
+    /// Servers are named spines, corners are square, a call has its column.
+    pub fn shelf(self) -> bool {
+        self == UiTheme::Shelf
+    }
 }
 
 impl serde::Serialize for UiTheme {
@@ -90,7 +104,7 @@ impl serde::Serialize for UiTheme {
 
 impl<'de> serde::Deserialize<'de> for UiTheme {
     /// A theme this version doesn't know (saved by a newer RustCord) reads as
-    /// Classic instead of making the whole prefs file unreadable.
+    /// the default instead of making the whole prefs file unreadable.
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let v = serde_json::Value::deserialize(d)?;
         Ok(v.as_str().map(UiTheme::from_key).unwrap_or_default())
@@ -104,12 +118,143 @@ pub fn current() -> UiTheme {
     match CURRENT.load(Ordering::Relaxed) {
         1 => UiTheme::MacOs,
         2 => UiTheme::Horizontal,
+        3 => UiTheme::Shelf,
         _ => UiTheme::Classic,
     }
 }
 
 pub fn set_current(theme: UiTheme) {
     CURRENT.store(theme as u8, Ordering::Relaxed);
+}
+
+/// The window is wide enough for the shelf's names and the call's column.
+static SHELF_OPEN: AtomicBool = AtomicBool::new(false);
+
+/// The narrowest window with the shelf open; under it the servers are icons.
+const SHELF_FROM: f32 = 1180.0;
+const SHELF: f32 = 200.0;
+
+/// The main window is `width` wide this frame.
+pub fn fit_shelf(width: f32) {
+    SHELF_OPEN.store(current().shelf() && width >= SHELF_FROM, Ordering::Relaxed);
+}
+
+pub fn shelf_open() -> bool {
+    SHELF_OPEN.load(Ordering::Relaxed)
+}
+
+/// The server list's width.
+pub fn rail_width() -> f32 {
+    if shelf_open() { SHELF } else { super::GUILD_BAR }
+}
+
+/// Game Shelf's red: where you are, and a call.
+pub const SHELF_RED: Color32 = Color32::from_rgb(200, 50, 31);
+/// Its paper white and its ink.
+pub const PAPER: Color32 = Color32::from_rgb(244, 239, 230);
+pub const INK: Color32 = Color32::from_rgb(26, 20, 18);
+/// The spines' colours, each with its text.
+const SPINES: [(Color32, Color32); 5] = [
+    (Color32::from_rgb(59, 119, 83), Color32::WHITE),
+    (Color32::from_rgb(233, 162, 59), INK),
+    (Color32::from_rgb(51, 82, 122), Color32::WHITE),
+    (Color32::from_rgb(117, 80, 109), Color32::WHITE),
+    (Color32::from_rgb(160, 80, 44), Color32::WHITE),
+];
+
+/// What a spine on the shelf is printed on.
+#[derive(Clone, Copy)]
+pub enum Case {
+    /// Home and Favourites: paper.
+    Paper,
+    /// A server: always the same colour for the same name.
+    Server,
+    /// A server folder, in its own colour.
+    Folder(Color32),
+}
+
+impl Case {
+    fn colors(self, name: &str) -> (Color32, Color32) {
+        match self {
+            Case::Paper => (PAPER, INK),
+            Case::Server => SPINES[name.bytes().fold(0usize, |h, b| h.wrapping_mul(31).wrapping_add(b as usize)) % SPINES.len()],
+            Case::Folder(c) => (c.lerp_to_gamma(INK, 0.6), Color32::WHITE),
+        }
+    }
+}
+
+pub struct Spine<'a> {
+    pub name: &'a str,
+    pub case: Case,
+    pub selected: bool,
+    pub hovered: bool,
+    pub unread: bool,
+    pub voice: bool,
+    /// It has a mention badge.
+    pub badge: bool,
+}
+
+/// A game case's spine in `row`, its picture to be drawn at `icon`: the open
+/// server's is pulled out as far as the channel list. Gives the place whose
+/// bottom right corner the mention badge goes in.
+pub fn paint_spine(ui: &Ui, row: Rect, icon: Rect, s: Spine) -> Rect {
+    let (fill, ink) = s.case.colors(s.name);
+    let out = if s.selected { 0.0 } else if s.hovered { 5.0 } else { 10.0 };
+    let r = Rect::from_min_max(row.min + vec2(8.0, 0.0), pos2(row.right() - out, row.top() + 44.0));
+    let p = ui.painter();
+    p.rect_filled(r, 0.0, fill);
+    p.rect_filled(r.with_max_y(r.top() + 5.0), 0.0, if s.selected { PAPER } else { SHELF_RED });
+    let mid = icon.center().y;
+    let badge = Rect::from_min_max(pos2(r.right() - 40.0, mid - 8.0), pos2(r.right() - 8.0, mid + 8.0));
+    let mut right = r.right() - 8.0;
+    if s.badge {
+        right -= 28.0;
+    } else if s.unread {
+        p.circle_filled(pos2(right - 3.0, mid), 3.0, ink);
+        right -= 12.0;
+    }
+    if s.voice {
+        p.text(pos2(right - 7.0, mid), Align2::CENTER_CENTER, icon::VOICE, icon_font(14.0), ink);
+        right -= 20.0;
+    }
+    let font = if s.selected || s.unread { crate::style::bold_font(14.0) } else { crate::style::medium(14.0) };
+    let left = icon.right() + 8.0;
+    let name = super::elide_text_emoji(ui, s.name, &font, right - left);
+    super::paint_text_emoji(ui, p, pos2(left, mid), &name, font, ink);
+    badge
+}
+
+/// Game Shelf's corners: one pass over the frame's shapes, as for
+/// [`round_into_pills`], pictures and the chat included. Switches, badges and
+/// dots stay round: their shape says what they are.
+pub fn square_corners(ctx: &egui::Context) {
+    let layers: Vec<egui::LayerId> = ctx.memory(|m| m.layer_ids().chain([egui::LayerId::background()]).collect());
+    ctx.graphics_mut(|g| {
+        for layer in layers {
+            let list = g.entry(layer);
+            for i in 0..list.next_idx().0 {
+                list.mutate_shape(egui::layers::ShapeIdx(i), |s| square(&mut s.shape));
+            }
+        }
+    });
+}
+
+fn square(shape: &mut egui::Shape) {
+    match shape {
+        egui::Shape::Vec(shapes) => shapes.iter_mut().for_each(square),
+        egui::Shape::Rect(r) => {
+            let short = r.rect.width().min(r.rect.height());
+            let picture = r.fill_texture_id != egui::TextureId::default();
+            if !picture && short <= 24.0 && r.rounding.nw >= short / 2.0 - 0.5 {
+                return;
+            }
+            let c = &mut r.rounding;
+            for corner in [&mut c.nw, &mut c.ne, &mut c.sw, &mut c.se] {
+                *corner = corner.min(4.0);
+            }
+        }
+        _ => {}
+    }
 }
 
 /// The corners of a control with `short` as its short side under a pill
@@ -215,8 +360,8 @@ pub struct GlassSettings<'a> {
 /// another window is active (`glass`).
 pub fn picker(ui: &mut Ui, t: &Theme, selected: UiTheme, mut glass: GlassSettings) -> Picked {
     const GAP: f32 = 16.0;
-    // Three to a row, like the colour swatches leave room for more themes.
-    let card_w = ((ui.available_width() - 2.0 * GAP) / 3.0).floor().max(120.0);
+    let n = UiTheme::ALL.len() as f32;
+    let card_w = ((ui.available_width() - (n - 1.0) * GAP) / n).floor().max(120.0);
     let preview_h = (card_w * 0.66).round();
     let mut out = Picked::default();
     ui.horizontal_top(|ui| {
@@ -297,8 +442,11 @@ const PICTURE: egui::Vec2 = vec2(640.0, 394.0);
 /// capture never shows the system's blur. A card of another shape crops it
 /// on the right or at the bottom, never the server list.
 fn paint_picture(ui: &Ui, theme: UiTheme, window: Rect) {
+    if theme == UiTheme::Shelf {
+        return paint_shelf_picture(ui.painter(), window);
+    }
     let (uri, bytes): (&str, &'static [u8]) = match theme {
-        UiTheme::Classic | UiTheme::Horizontal => ("bytes://ui-theme-classic.webp", include_bytes!("../../assets/ui-themes/classic.webp")),
+        UiTheme::Classic | UiTheme::Horizontal | UiTheme::Shelf => ("bytes://ui-theme-classic.webp", include_bytes!("../../assets/ui-themes/classic.webp")),
         UiTheme::MacOs => ("bytes://ui-theme-macos.webp", include_bytes!("../../assets/ui-themes/macos.webp")),
     };
     let (picture, shown) = (PICTURE.x / PICTURE.y, window.width() / window.height().max(1.0));
@@ -334,6 +482,28 @@ fn paint_picture(ui: &Ui, theme: UiTheme, window: Rect) {
         .uv(Rect::from_min_size(egui::Pos2::ZERO, uv))
         .rounding(6.0)
         .paint_at(ui, window);
+}
+
+/// Game Shelf's picture is drawn: it is only boxes.
+fn paint_shelf_picture(p: &egui::Painter, window: Rect) {
+    let at = |x: f32, y: f32, w: f32, h: f32| Rect::from_min_size(window.min + window.size() * vec2(x, y), window.size() * vec2(w, h));
+    let c = Theme::preset("shelf");
+    p.rect_filled(window, 0.0, c.bg_primary);
+    p.rect_filled(at(0.0, 0.0, 0.2, 1.0), 0.0, c.bg_tertiary);
+    p.rect_filled(at(0.2, 0.0, 0.2, 1.0), 0.0, c.bg_secondary);
+    for (i, (fill, _)) in SPINES.iter().enumerate() {
+        let (y, w) = (0.05 + i as f32 * 0.14, if i == 1 { 0.18 } else { 0.15 });
+        p.rect_filled(at(0.02, y, w, 0.12), 0.0, *fill);
+        p.rect_filled(at(0.02, y, w, 0.02), 0.0, if i == 1 { PAPER } else { SHELF_RED });
+    }
+    for i in 0..5 {
+        let y = 0.1 + i as f32 * 0.1;
+        p.rect_filled(at(0.22, y, 0.16, 0.06), 0.0, if i == 1 { SHELF_RED } else { c.bg_hover });
+        p.rect_filled(at(0.44, y * 1.3, 0.04, 0.07), 0.0, SPINES[i].0);
+        p.rect_filled(at(0.5, y * 1.3 + 0.02, 0.16 + 0.02 * (i % 3) as f32, 0.025), 0.0, c.text_muted);
+    }
+    p.rect_filled(at(0.44, 0.88, 0.32, 0.07), 0.0, c.input_bg);
+    p.rect_filled(at(0.8, 0.0, 0.2, 1.0), 0.0, SHELF_RED);
 }
 
 fn popover_id(cog: &egui::Response) -> egui::Id {
@@ -444,6 +614,38 @@ mod tests {
             let saved = serde_json::to_string(&theme).unwrap();
             assert_eq!(serde_json::from_str::<UiTheme>(&saved).unwrap(), theme);
         }
-        assert_eq!(UiTheme::from_key("unknown"), UiTheme::Classic);
+        assert_eq!(UiTheme::from_key("unknown"), UiTheme::Shelf);
+        // (What every RustCord before Game Shelf saved without being asked.)
+        assert_eq!(UiTheme::from_key("classic"), UiTheme::Shelf);
+    }
+
+    #[test]
+    fn shelf_text_is_readable() {
+        let contrast = crate::style::contrast;
+        for (fill, ink) in SPINES.into_iter().chain([(PAPER, INK), (SHELF_RED, Color32::WHITE), Case::Folder(Color32::WHITE).colors("")]) {
+            assert!(contrast(fill, ink) >= 4.5, "{fill:?} {}", contrast(fill, ink));
+        }
+        for name in ["shelf", "light"] {
+            let t = Theme::preset(name);
+            for ground in [t.bg_primary, t.bg_secondary, t.input_bg] {
+                for text in [t.text_normal, t.text_muted, t.channel_default, t.text_link, t.mention_text(), t.controls.critical_text] {
+                    assert!(contrast(ground, text) >= 4.5, "{name}: {text:?} on {ground:?} {}", contrast(ground, text));
+                }
+            }
+            assert!(contrast(t.accent, Color32::WHITE) >= 4.5);
+        }
+    }
+
+    #[test]
+    fn square_corners_leave_switches_and_dots_round() {
+        let corner = |size: egui::Vec2, round: f32| {
+            let mut s = egui::Shape::rect_filled(Rect::from_min_size(egui::Pos2::ZERO, size), round, Color32::RED);
+            square(&mut s);
+            let egui::Shape::Rect(r) = s else { unreachable!() };
+            r.rounding.nw
+        };
+        assert_eq!(corner(vec2(40.0, 24.0), 12.0), 12.0);
+        assert_eq!(corner(vec2(80.0, 32.0), 8.0), 4.0);
+        assert_eq!(corner(vec2(80.0, 32.0), 2.0), 2.0);
     }
 }

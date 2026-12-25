@@ -306,12 +306,16 @@ pub(super) fn section(ui: &mut Ui, t: &Theme, i: usize, title: &str) {
 
 /// Discord's switch: blurple when on.
 pub(super) fn switch(ui: &mut Ui, t: &Theme, on: &mut bool) -> egui::Response {
+    named_switch(ui, t, on, "")
+}
+
+fn named_switch(ui: &mut Ui, t: &Theme, on: &mut bool, name: &str) -> egui::Response {
     let (rect, mut resp) = ui.allocate_exact_size(vec2(40.0, 24.0), Sense::click());
     if resp.clicked() {
         *on = !*on;
         resp.mark_changed();
     }
-    let how = ui.ctx().animate_bool(resp.id, *on);
+    let how = super::switch_state(ui, &resp, *on, name);
     let off = overlay(0.24);
     let bg = Color32::from_rgb(
         egui::lerp(off.r() as f32..=t.accent.r() as f32, how) as u8,
@@ -373,7 +377,7 @@ pub(super) fn toggle_row(ui: &mut Ui, t: &Theme, title: &str, desc: &str, on: bo
         let w = ui.available_width() - 56.0;
         row_text(ui, t, title, desc, w, false);
         ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-            changed = switch(ui, t, &mut v).changed();
+            changed = named_switch(ui, t, &mut v, title).changed();
         });
     });
     ui.add_space(16.0);

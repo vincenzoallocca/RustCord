@@ -1696,7 +1696,7 @@ fn component_button(ui: &mut Ui, t: &crate::style::Theme, m: &Message, c: &Compo
     };
     let alpha = if off { 0.5 } else { 1.0 };
     ui.painter().rect(rect, 8.0, if hovered { hover_fill } else { fill }.gamma_multiply(alpha), Stroke::new(1.0_f32, stroke.gamma_multiply(alpha)));
-    let fg = if matches!(style, 1 | 3 | 4) { Color32::WHITE } else { Color32::from_rgb(251, 251, 251) }.gamma_multiply(alpha);
+    let fg = if matches!(style, 1 | 3 | 4) { Color32::WHITE } else { t.header_primary }.gamma_multiply(alpha);
     if waiting == Some(true) && !link {
         super::interactions::loading_dots(ui, rect.center(), Color32::WHITE);
         resp.on_hover_cursor(CursorIcon::NotAllowed);

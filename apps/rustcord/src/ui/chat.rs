@@ -602,7 +602,7 @@ pub(super) fn pill_colors(t: &crate::style::Theme, color: u32) -> (Color32, Colo
         let c = Color32::from_rgb((color >> 16) as u8, (color >> 8) as u8, color as u8);
         return (c, a(c, 0.1));
     }
-    let fg = t.brand_shade(if t.gradient.is_some() { Color32::from_rgb(187, 200, 255) } else { Color32::from_rgb(169, 187, 255) });
+    let fg = t.mention_text();
     (fg, a(t.accent, 0.24))
 }
 
@@ -1162,7 +1162,7 @@ fn message_hovered(ui: &Ui, id: Id) -> bool {
 /// gradient, sliding while hovered).
 #[allow(clippy::too_many_arguments)]
 fn role_chip(ui: &mut Ui, t: &crate::style::Theme, glyph: Option<&str>, text: String, size: f32, role: Option<Color32>, gradient: Option<super::role_style::RoleGradient>, interactive: bool) -> Response {
-    let fg = role.unwrap_or_else(|| t.brand_shade(if t.gradient.is_some() { Color32::from_rgb(187, 200, 255) } else { Color32::from_rgb(169, 187, 255) }));
+    let fg = role.unwrap_or_else(|| t.mention_text());
     let font = crate::style::medium(size);
     let galley = ui.painter().layout_no_wrap(text.clone(), font.clone(), fg);
     // A channel's name is drawn as the channel list draws it: its emoji as
@@ -1212,7 +1212,7 @@ enum LinkPiece {
 /// A channel or message link as Discord draws one: a mention whose pieces
 /// (where it is, then what) are parted by a small chevron.
 fn link_chip(ui: &mut Ui, t: &crate::style::Theme, pieces: &[LinkPiece], size: f32) -> Response {
-    let fg = t.brand_shade(if t.gradient.is_some() { Color32::from_rgb(187, 200, 255) } else { Color32::from_rgb(169, 187, 255) });
+    let fg = t.mention_text();
     let font = crate::style::medium(size);
     let italic = FontId::new(size, crate::style::markup_family(false, true));
     let measure = |s: &str, f: &FontId| super::paint_text_emoji(ui, &ui.painter().with_clip_rect(Rect::NOTHING), Pos2::ZERO, s, f.clone(), fg).width();
@@ -1270,7 +1270,7 @@ fn link_chip(ui: &mut Ui, t: &crate::style::Theme, pieces: &[LinkPiece], size: f
 /// on hover. (Discord opens the game's page on a click, which RustCord
 /// doesn't have.)
 fn game_chip(ui: &mut Ui, t: &crate::style::Theme, name: &str, icon: Option<String>, size: f32) -> Response {
-    let fg = t.brand_shade(if t.gradient.is_some() { Color32::from_rgb(187, 200, 255) } else { Color32::from_rgb(169, 187, 255) });
+    let fg = t.mention_text();
     let galley = ui.painter().layout_no_wrap(name.to_string(), crate::style::medium(size), fg);
     let h = if size < text_px() { galley.size().y.min((size * 9.0 / 7.0).round()) } else { galley.size().y };
     let (rect, resp) = ui.allocate_exact_size(vec2(2.0 + size + 3.0 + galley.size().x + 2.0, h), Sense::hover());
@@ -1628,10 +1628,22 @@ impl RustCord {
         match kind {
             (k, true) if channel_kind::is_thread(k) => return self.toggle_thread_roster(ch),
             (_, true) => {
+                if self.members_crowd() {
+                    return self.ctx.data_mut(|d| {
+                        let open = d.get_temp_mut_or_default::<bool>(super::members_peek());
+                        *open = !*open;
+                    });
+                }
                 self.prefs.show_members = !self.prefs.show_members;
                 slide(self.prefs.show_members, &self.ctx);
             }
             (channel_kind::GROUP_DM, _) => {
+                if self.members_crowd() {
+                    return self.ctx.data_mut(|d| {
+                        let open = d.get_temp_mut_or_default::<bool>(super::members_peek());
+                        *open = !*open;
+                    });
+                }
                 self.prefs.show_group_members = !self.prefs.show_group_members;
                 slide(self.prefs.show_group_members, &self.ctx);
             }
@@ -1914,11 +1926,11 @@ impl RustCord {
                             if thread {
                                 self.thread_options(ui, ch);
                             }
-                            let on = if thread { self.thread_roster_open(ch) } else { self.prefs.show_members };
+                            let on = if thread { self.thread_roster_open(ch) } else { self.members_shown(self.prefs.show_members) };
                             let r = header_icon(ui, &t, icon::PEOPLE, on, if on { crate::i18n::tr("Hide Member List") } else { crate::i18n::tr("Show Member List") });
                             toggle_members = r.clicked();
                         } else if is_group {
-                            let on = self.prefs.show_group_members;
+                            let on = self.members_shown(self.prefs.show_group_members);
                             toggle_group_members = header_icon(ui, &t, icon::PEOPLE, on, if on { crate::i18n::tr("Hide Member List") } else { crate::i18n::tr("Show Member List") }).clicked();
                         } else if is_dm {
                             // Discord offers the profile panel only in a window at
@@ -4595,11 +4607,11 @@ impl RustCord {
         let grey = |a: u8| crate::style::rgba(151, 151, 159, a);
         let (mut fill, mut border, mut text_color) = if me {
             let t = &self.theme;
-            (t.accent_alpha(61), t.accent, t.brand_shade(Color32::from_rgb(185, 200, 255)))
+            (t.accent_alpha(61), t.accent, t.mention_text())
         } else if resp.hovered() {
-            (grey(41), grey(10), Color32::from_rgb(251, 251, 251))
+            (grey(41), grey(10), self.theme.header_primary)
         } else {
-            (grey(31), Color32::TRANSPARENT, Color32::from_rgb(171, 172, 178))
+            (grey(31), Color32::TRANSPARENT, self.theme.interactive_normal)
         };
         let look = burst.then(|| super::super_reactions::burst_look(&r.burst_colors)).flatten();
         if let Some(look) = look {
@@ -6825,18 +6837,24 @@ impl RustCord {
         }
         // Discord: Tab in the message box turns keyboard navigation on and
         // stays in the box (which keeps Tab to itself: `lock_focus` below).
+        // Shift + Tab leaves it, or the keyboard could reach nothing else.
         if focused {
-            let tab = ui.input_mut(|i| {
-                let mut on = false;
+            let (tab, leave) = ui.input_mut(|i| {
+                let (mut on, mut leave) = (false, false);
                 i.events.retain(|e| match e {
                     egui::Event::Key { key: Key::Tab, pressed, modifiers, .. } => {
                         on |= *pressed && !(modifiers.ctrl || modifiers.alt || modifiers.command);
+                        leave |= *pressed && modifiers.shift_only();
                         false
                     }
                     _ => true,
                 });
-                on
+                (on, leave)
             });
+            if leave {
+                self.compose.blurred = Some(ch);
+                ui.memory_mut(|m| m.surrender_focus(id));
+            }
             if tab {
                 self.msg_focus.keyboard = true;
             }

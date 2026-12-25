@@ -535,7 +535,10 @@ impl Session<'_> {
             shared.audio_epoch.clone(),
         ) {
             Ok(worker) => self.audio = Some(worker),
-            Err(error) => log::warn!("go live: sharing without audio: {error}"),
+            Err(error) => {
+                log::warn!("go live: sharing without audio: {error}");
+                crate::SILENT_SHARE.store(true, Ordering::Relaxed);
+            }
         }
     }
 }
@@ -797,6 +800,7 @@ async fn capture_target(
             if let Some(Some(ended)) = session.audio.as_mut().map(audio_linux::Worker::result) {
                 if let Err(error) = ended {
                     log::warn!("go live: shared audio stopped: {error}");
+                    crate::SILENT_SHARE.store(true, Ordering::Relaxed);
                 }
                 session.audio = None;
             }

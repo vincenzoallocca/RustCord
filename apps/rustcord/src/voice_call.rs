@@ -2056,7 +2056,7 @@ impl RustCord {
         let sresp = if stats_open { sresp } else { sresp.on_hover_text(tip) };
         let toggle_stats = sresp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked();
         // Channel / server: opens the call view.
-        let line = Rect::from_min_max(pos2(rect.left(), rect.top() + 24.0), pos2(rect.right() - 76.0, rect.bottom()));
+        let line = Rect::from_min_max(pos2(rect.left(), rect.top() + 24.0), pos2(rect.right() - if crate::ui::call_shelf::shown() { 42.0 } else { 76.0 }, rect.bottom()));
         let lresp = ui.interact(line, egui::Id::new("voice_channel_line"), Sense::click());
         let fg = if lresp.hovered() { t.interactive_hover } else { t.text_muted };
         let p = ui.painter_at(line);
@@ -2067,7 +2067,8 @@ impl RustCord {
         let open_view = lresp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(crate::i18n::tr("Open the call")).clicked();
         // Voice isolation, then hang up.
         let iso_on = self.voice_ui.prefs.voice_isolation;
-        let iso = Rect::from_center_size(pos2(rect.right() - 52.0, rect.center().y), vec2(32.0, 32.0));
+        let shelf = crate::ui::call_shelf::shown();
+        let iso = Rect::from_center_size(pos2(rect.right() - if shelf { 18.0 } else { 52.0 }, rect.center().y), vec2(32.0, 32.0));
         let iresp = ui.interact(iso, egui::Id::new("voice_isolation_toggle"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
         if iresp.hovered() {
             ui.painter().rect_filled(iso, 6.0, t.bg_hover);
@@ -2091,16 +2092,18 @@ impl RustCord {
         if self.noise_popout_open() {
             self.noise_suppression_popout(ui.ctx(), iso);
         }
-        let hang = Rect::from_center_size(pos2(rect.right() - 18.0, rect.center().y), vec2(32.0, 32.0));
-        let resp = ui.interact(hang, egui::Id::new("voice_hangup"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
-        crate::ui::a11y(&resp, egui::WidgetType::Button, crate::i18n::tr("Disconnect"));
-        if resp.hovered() {
-            ui.painter().rect_filled(hang, 6.0, t.bg_hover);
-        }
-        ui.painter().text(hang.center(), Align2::CENTER_CENTER, HANG_UP, icon_font(17.0), if resp.hovered() { t.header_primary } else { t.interactive_normal });
-        if resp.on_hover_text(crate::i18n::tr("Disconnect")).clicked() {
-            self.leave_voice();
-            return true;
+        if !shelf {
+            let hang = Rect::from_center_size(pos2(rect.right() - 18.0, rect.center().y), vec2(32.0, 32.0));
+            let resp = ui.interact(hang, egui::Id::new("voice_hangup"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+            crate::ui::a11y(&resp, egui::WidgetType::Button, crate::i18n::tr("Disconnect"));
+            if resp.hovered() {
+                ui.painter().rect_filled(hang, 6.0, t.bg_hover);
+            }
+            ui.painter().text(hang.center(), Align2::CENTER_CENTER, HANG_UP, icon_font(17.0), if resp.hovered() { t.header_primary } else { t.interactive_normal });
+            if resp.on_hover_text(crate::i18n::tr("Disconnect")).clicked() {
+                self.leave_voice();
+                return true;
+            }
         }
         if let Some(time) = call_time {
             let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), CALL_TIMER_LINE), Sense::hover());

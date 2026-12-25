@@ -839,6 +839,14 @@ pub fn set_stream_audio_apps(apps: Option<Vec<String>>) {
     screen::set_audio_apps(apps);
 }
 
+/// A share that should have sound goes on without it.
+static SILENT_SHARE: AtomicBool = AtomicBool::new(false);
+
+/// Whether a share lost its sound (or never had it) since this was last asked.
+pub fn take_silent_share() -> bool {
+    SILENT_SHARE.swap(false, Ordering::Relaxed)
+}
+
 /// The applications chosen with [`set_stream_audio_apps`] (`None`: all of them).
 pub fn stream_audio_choice() -> Option<Vec<String>> {
     screen::chosen_audio_apps()

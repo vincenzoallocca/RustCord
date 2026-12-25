@@ -732,7 +732,10 @@ mod native {
             }
             match naps {
                 1 => log::warn!("Go Live: system audio stopped after {:?} ({error}), starting it again", began.elapsed()),
-                4 => log::warn!("Go Live: system audio still can't start ({error}), so the share has no sound for now"),
+                4 => {
+                    log::warn!("Go Live: system audio still can't start ({error}), so the share has no sound for now");
+                    crate::SILENT_SHARE.store(true, Ordering::Relaxed);
+                }
                 _ => {}
             }
             if let Some(started) = started.take() {

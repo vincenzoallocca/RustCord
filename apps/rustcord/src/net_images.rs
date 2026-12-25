@@ -60,6 +60,16 @@ fn fit_of(uri: &str) -> Option<(u32, u32)> {
     Some((w.parse().ok().filter(|w| *w > 0)?, h.parse().ok().filter(|h| *h > 0)?))
 }
 
+const UPLOAD: &str = "bytes://upload/";
+
+/// The address of picture `n` attached to a message, for its preview (160 ×
+/// 108, up to 300 % zoom). GIFs play and SVGs scale by themselves.
+pub fn upload_uri(n: u64, name: &str) -> String {
+    let name = name.replace('#', "_").to_lowercase();
+    let fit = if [".png", ".jpg", ".jpeg", ".webp"].iter().any(|e| name.ends_with(e)) { "#fit=480x324" } else { "" };
+    format!("{UPLOAD}{n}/{name}{fit}")
+}
+
 /// `picture` shrunk (never grown) until it just covers `w` × `h`.
 fn shrink_to_cover(picture: image::DynamicImage, (w, h): (u32, u32)) -> image::DynamicImage {
     let scale = (w as f32 / picture.width() as f32).max(h as f32 / picture.height() as f32);
@@ -279,7 +289,8 @@ impl ImageLoader for FastImages {
     }
 
     fn load(&self, ctx: &egui::Context, uri: &str, hint: SizeHint) -> ImageLoadResult {
-        let web = uri.starts_with("https://");
+        // (A picture to upload too, or egui decodes it whole for its preview.)
+        let web = uri.starts_with("https://") || uri.starts_with(UPLOAD) && fit_of(uri).is_some();
         // The player's frames aren't this loader's. (A GIF is: its first frame.)
         let video_frame = crate::video::split_frame_uri(uri).is_some();
         if !web || video_frame {
@@ -1083,6 +1094,8 @@ mod tests {
     fn a_fitted_picture_shrinks_to_cover_its_box() {
         assert_eq!(fit_of("https://cdn.discordapp.com/a.webp#fit=1600x534"), Some((1600, 534)));
         assert_eq!(fit_of("https://cdn.discordapp.com/a.webp#still"), None);
+        assert_eq!(fit_of(&super::upload_uri(3, "My #1.PNG")), Some((480, 324)));
+        assert_eq!(super::upload_uri(3, "a.gif"), "bytes://upload/3/a.gif");
         assert_eq!(fit_of("https://cdn.discordapp.com/a.webp#fit=0x5"), None);
         let banner = image::DynamicImage::new_rgba8(4560, 1520);
         let fitted = shrink_to_cover(banner, (1600, 534));
