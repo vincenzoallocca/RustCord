@@ -1286,10 +1286,10 @@ impl RustCord {
                     // Rencord's ReadAllNotificationsButton (Vencord's): "Read All"
                     // under Home, in the separator's place, always there like Vencord's.
                     let (rect, resp) = rail_row(ui, vec2(rail_width(), if axis.horizontal { 56.0 } else { 22.0 }), Sense::click());
-                    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Mark all servers as read");
+                    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(crate::i18n::tr("Mark all servers as read"));
                     let drawn = dock.map_or(rect, |d| d.icon(rect));
                     super::dock::scaled(ui, rect, drawn, |ui| {
-                        ui.painter().text(rect.center(), Align2::CENTER_CENTER, "Read All", crate::style::medium(12.0), if resp.hovered() { t.header_primary } else { t.text_muted });
+                        ui.painter().text(rect.center(), Align2::CENTER_CENTER, crate::i18n::tr("Read All"), crate::style::medium(12.0), if resp.hovered() { t.header_primary } else { t.text_muted });
                     });
                     read_all |= resp.clicked();
                     axis.gap(ui, 4.0);
@@ -3005,6 +3005,7 @@ impl RustCord {
         let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), super::dense(40.0)), Sense::click());
         let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
         let inner = rect.shrink2(vec2(8.0, 1.0));
+        super::a11y(&resp, egui::WidgetType::Button, crate::i18n::tr("Friends"));
         let sel = self.friends_open && !self.requests_open && self.store_page.is_none();
         if sel || resp.hovered() {
             ui.painter().rect_filled(inner, 8.0, if sel { selected_fill(t) } else { t.bg_hover });
@@ -3043,6 +3044,7 @@ impl RustCord {
             let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), super::dense(40.0)), Sense::click());
             let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
             let inner = rect.shrink2(vec2(8.0, 1.0));
+            super::a11y(&resp, egui::WidgetType::Button, label);
             let selected = self.friends_open
                 && match page {
                     None => self.requests_open,
@@ -3724,7 +3726,7 @@ impl RustCord {
                 ui.painter().line_segment([gr.center() + vec2(-8.0, -8.0), gr.center() + vec2(8.0, 8.0)], Stroke::new(2.0_f32, gc));
             }
             let tip = if game_on { "Sharing your activity (click to stop)" } else { "Not sharing your activity (click to share)" };
-            if gb.on_hover_text(tip).clicked() {
+            if gb.on_hover_text(crate::i18n::tr(tip)).clicked() {
                 toggle_game = true;
             }
         }

@@ -178,6 +178,7 @@ fn sub_row(ui: &mut Ui, t: &Theme, label: &str, sub: &str, open: bool) -> egui::
 fn item_row(ui: &mut Ui, t: &Theme, glyph: Option<&str>, label: &str, danger: bool) -> egui::Response {
     let label = crate::i18n::tr(label);
     let (row, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::click());
+    super::a11y(&resp, egui::WidgetType::Button, label);
     let fg = if danger {
         if resp.hovered() {
             ui.painter().rect_filled(row, 4.0, MUTED_RED);
@@ -201,6 +202,7 @@ fn item_row(ui: &mut Ui, t: &Theme, glyph: Option<&str>, label: &str, danger: bo
 fn check_row(ui: &mut Ui, t: &Theme, label: &str, checked: bool) -> egui::Response {
     let label = crate::i18n::tr(label);
     let (row, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, resp.enabled(), checked, label));
     let fg = row_bg(ui, t, row, resp.hovered());
     ui.painter_at(row.with_max_x(row.right() - 34.0)).text(pos2(row.left() + 8.0, row.center().y), Align2::LEFT_CENTER, label, label_font(), fg);
     let b = Rect::from_center_size(pos2(row.right() - 18.0, row.center().y), vec2(18.0, 18.0));
@@ -224,6 +226,7 @@ fn check_row_sub(ui: &mut Ui, t: &Theme, label: &str, sub: &str, checked: bool) 
     job.wrap.max_width = width - 8.0 - 34.0;
     let galley = ui.fonts(|f| f.layout_job(job));
     let (row, resp) = ui.allocate_exact_size(vec2(width, 8.0 + 18.0 + 2.0 + galley.size().y + 8.0), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, resp.enabled(), checked, label));
     let fg = row_bg(ui, t, row, resp.hovered());
     ui.painter_at(row.with_max_x(row.right() - 34.0)).text(pos2(row.left() + 8.0, row.top() + 17.0), Align2::LEFT_CENTER, label, label_font(), fg);
     ui.painter().galley(pos2(row.left() + 8.0, row.top() + 28.0), galley, t.text_muted);
@@ -248,6 +251,7 @@ fn radio_row(ui: &mut Ui, t: &Theme, label: &str, selected: bool) -> egui::Respo
 fn radio_row_sub(ui: &mut Ui, t: &Theme, label: &str, sub: &str, selected: bool) -> egui::Response {
     let label = crate::i18n::tr(label);
     let (row, resp) = ui.allocate_exact_size(vec2(ui.available_width(), if sub.is_empty() { 36.0 } else { 52.0 }), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::RadioButton, resp.enabled(), selected, label));
     let fg = row_bg(ui, t, row, resp.hovered());
     let clip = ui.painter_at(row.with_max_x(row.right() - 34.0));
     let color = if selected { t.header_primary } else { fg };

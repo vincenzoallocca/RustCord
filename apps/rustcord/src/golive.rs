@@ -1432,7 +1432,7 @@ impl RustCord {
                 egui::Image::new((tex.id(), video.size())).uv(uv).rounding(Rounding::same(8.0)).paint_at(ui, video);
             }
             None => {
-                let text = if connected { "Waiting for the first frame…" } else { "Connecting to the stream…" };
+                let text = crate::i18n::tr(if connected { "Loading…" } else { "Connecting…" });
                 let (icon, font) = if small { (20.0, 12.0) } else { (30.0, 14.0) };
                 p.text(rect.center() - vec2(0.0, icon * 0.5), Align2::CENTER_CENTER, SCREEN, icon_font(icon), t.text_muted);
                 p.text(rect.center() + vec2(0.0, font * 1.6), Align2::CENTER_CENTER, text, FontId::proportional(font), t.text_muted);
@@ -1819,7 +1819,7 @@ impl RustCord {
                 .show(ui, |ui| {
                     ui.set_width(256.0);
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new("Streaming Now").font(bold_font(13.0)).color(t.header_secondary));
+                        ui.label(RichText::new(crate::i18n::tr("Streaming Now")).font(bold_font(13.0)).color(t.header_secondary));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             let (r, _) = ui.allocate_exact_size(vec2(40.0, 18.0), Sense::hover());
                             paint_live(ui.painter(), r.left_center(), 11.0);
@@ -1978,6 +1978,7 @@ impl RustCord {
                             let r = Rect::from_min_size(bar.min + vec2(4.0 + i as f32 * (tab_width + 4.0), 4.0), vec2(tab_width, 30.0));
                             let resp = ui.interact(r, egui::Id::new(("share_tab", windows)), Sense::click());
                             let on = pk.windows_tab == windows;
+                            resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, on, crate::i18n::tr(label)));
                             if on {
                                 p.rect_filled(r, 8.0, t.surface_high);
                             } else if resp.hovered() {

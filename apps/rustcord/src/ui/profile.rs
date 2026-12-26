@@ -1923,7 +1923,7 @@ impl RustCord {
                 if !commands.is_empty() {
                     ui.add_space(12.0);
                     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 16.0), Sense::hover());
-                    ui.painter().text(r.left_center(), Align2::LEFT_CENTER, "Commands", bold_font(12.0), t.header_primary);
+                    ui.painter().text(r.left_center(), Align2::LEFT_CENTER, crate::i18n::tr("Commands"), bold_font(12.0), t.header_primary);
                     ui.add_space(8.0);
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
