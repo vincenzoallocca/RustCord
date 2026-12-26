@@ -44,6 +44,7 @@ impl RustCord {
                 }
                 let close = Rect::from_center_size(egui::pos2(bar.right() - NOTICE / 2.0, bar.center().y), vec2(24.0, 24.0));
                 let b = ui.interact(close, egui::Id::new("login_notice_close"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+                super::a11y(&b, egui::WidgetType::Button, crate::i18n::tr("Dismiss"));
                 let c = if b.hovered() { Color32::WHITE } else { crate::style::rgba(255, 255, 255, 200) };
                 let (m, h) = (ui.painter().round_pos_to_pixels(close.center()), 4.5);
                 ui.painter().line_segment([m + vec2(-h, -h), m + vec2(h, h)], Stroke::new(1.5_f32, c));

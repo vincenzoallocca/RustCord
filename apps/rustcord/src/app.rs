@@ -1330,6 +1330,9 @@ impl RustCord {
             app.conn = ConnState::Connecting;
             app.screen = Screen::Main;
         }
+        if app.screen == Screen::Login {
+            crate::i18n::follow_pc();
+        }
         app
     }
 
@@ -1377,8 +1380,9 @@ impl RustCord {
         } else {
             "RustCord couldn't save your login in the system's credential store, so you'll have to log in again next time."
         };
-        if !self.accounts.add(id, token) && !self.toasts.contains(NOT_KEPT) {
-            self.toast(NOT_KEPT, true);
+        let text = crate::i18n::tr(NOT_KEPT);
+        if !self.accounts.add(id, token) && !self.toasts.contains(text) {
+            self.toast(text, true);
         }
     }
 
@@ -1525,8 +1529,25 @@ impl RustCord {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             if !self.window_hidden {
                 self.hide_to_tray(ctx);
+                self.explain_tray();
             }
         }
+    }
+
+    /// The first time the X only hides the window: where RustCord went, and
+    /// how to really quit it.
+    fn explain_tray(&mut self) {
+        if self.prefs.tray_explained || !self.prefs.desktop_notifications {
+            return;
+        }
+        self.prefs.tray_explained = true;
+        self.save_prefs();
+        crate::tray::notify(crate::tray::Notification {
+            title: crate::i18n::tr("RustCord is still running").into(),
+            text: crate::i18n::tr("It's next to the clock, maybe under the arrow (^), and messages and calls still reach you. To quit it, right-click its icon.").into(),
+            avatar: None,
+            target: None,
+        });
     }
 
     /// Close the window for good.
@@ -5616,7 +5637,7 @@ impl RustCord {
             self.ctx.open_url(egui::OpenUrl::new_tab(url));
         }
         if let Some(note) = v.note() {
-            self.login.notice = Some(note);
+            self.login.notice = Some(crate::i18n::tr(&note).to_string());
         }
         let mut token = v.token();
         // Dev aid (demo only): RUSTCORD_DEV_VIEW=login-done completes a login

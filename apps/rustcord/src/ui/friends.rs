@@ -452,6 +452,7 @@ impl RustCord {
                                 if !self.friends_search.is_empty() {
                                     let (r, b) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::click());
                                     let b = b.on_hover_cursor(egui::CursorIcon::PointingHand);
+                                    super::a11y(&b, egui::WidgetType::Button, crate::i18n::tr("Clear search"));
                                     ui.painter().text(r.center(), Align2::CENTER_CENTER, icon::CLOSE, icon_font(12.0), if b.hovered() { t.header_primary } else { t.text_muted });
                                     if b.clicked() {
                                         self.friends_search.clear();

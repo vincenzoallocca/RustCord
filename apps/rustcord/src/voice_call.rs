@@ -1889,7 +1889,7 @@ impl RustCord {
             }
         }
         if unheard {
-            self.toast(crate::i18n::trf("Voice disconnected: {r}", &[("r", &"Discord disconnected this device from the call")]), true);
+            self.toast(crate::i18n::trf("Voice disconnected: {r}", &[("r", &crate::i18n::tr("Discord disconnected this device from the call"))]), true);
             self.leave_voice();
         }
         if timed_out {
@@ -2107,7 +2107,7 @@ impl RustCord {
         }
         if let Some(time) = call_time {
             let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), CALL_TIMER_LINE), Sense::hover());
-            ui.painter().text(pos2(row.left() + 6.0, row.center().y), Align2::LEFT_CENTER, format!("Connected for {time}"), FontId::monospace(12.0), t.text_muted);
+            ui.painter().text(pos2(row.left() + 6.0, row.center().y), Align2::LEFT_CENTER, crate::i18n::trf("Connected for {time}", &[("time", &time)]), FontId::monospace(12.0), t.text_muted);
             ui.ctx().request_repaint_after(Duration::from_secs(1));
         }
         // Discord's row of call buttons under it: camera, Share Your Screen and the

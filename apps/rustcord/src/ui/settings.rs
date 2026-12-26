@@ -464,6 +464,7 @@ fn radio_row(ui: &mut Ui, t: &Theme, title: &str, desc: &str, selected: bool) ->
     let desc_galley = (!desc.is_empty()).then(|| ui.painter().layout(desc.to_string(), FontId::proportional(14.0), t.text_muted, ui.available_width() - 32.0));
     let h = desc_galley.as_ref().map_or(26.0, |g| 28.0 + g.size().y);
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::RadioButton, resp.enabled(), selected, title));
     let c = pos2(rect.left() + 10.0, rect.top() + 13.0);
     if selected {
         ui.painter().circle_filled(c, 10.0, t.accent);
@@ -714,6 +715,47 @@ const NAV: &[(&str, &[Page])] = &[
     ),
 ];
 
+/// Settings the search finds by their own name too: (page, section, names).
+const FINDABLE: &[(SettingsTab, &str, &[&str])] = &[
+    (SettingsTab::Messaging, "Friend Requests", &["Friend Request Permissions"]),
+    (SettingsTab::Notifications, "Overview", &["Enable Desktop Notifications", "Enable Taskbar Flashing"]),
+    (SettingsTab::Notifications, "Badges", &["Enable Unread Message Badge"]),
+    (
+        SettingsTab::VoiceVideo,
+        "Voice",
+        &["Microphone", "Speaker", "Microphone Volume", "Speaker Volume", "Mic Test", "Input Sensitivity", "Noise Suppression", "Echo Cancellation", "Automatic Gain Control", "Input Mode"],
+    ),
+    (SettingsTab::VoiceVideo, "Camera", &["Always preview video", "Mirror my own camera"]),
+    (SettingsTab::VoiceVideo, "Streaming", &["Stream Info Overlay"]),
+    (SettingsTab::VoiceVideo, "Sounds", &["Voice chimes"]),
+    (SettingsTab::VoiceVideo, "Advanced", &["Debug logging"]),
+    (SettingsTab::Appearance, "Theme", &["Same as Device Theme", "Default Themes", "Colour Themes", "Sync theme across my devices", "Zoom Level"]),
+    (SettingsTab::Appearance, "Messages", &["Show spoiler content", "Show Favourites server"]),
+    (SettingsTab::Appearance, "Chat Box", &["Spellcheck", "Show send message button"]),
+    (SettingsTab::Accessibility, "Text Readability", &["Always underline links", "Display Name Styles"]),
+    (SettingsTab::Accessibility, "Visual Density", &["Chat Message Display"]),
+    (SettingsTab::Accessibility, "Colour & Contrast", &["Enable High Contrast Mode", "Role Colours"]),
+    (SettingsTab::Accessibility, "Reduced Motion", &["Open and close animations", "Play sticker animations"]),
+    (SettingsTab::Accessibility, "Audio & Screen Reader", &["Show image descriptions"]),
+    (SettingsTab::System, "General", &["Automatically open RustCord when your computer starts up", "Start RustCord minimized", "Minimize RustCord to System Tray"]),
+    (SettingsTab::System, "Game Mode", &["Save memory in the tray"]),
+    (SettingsTab::System, "Custom Keybinds", &["Push to Talk"]),
+    (SettingsTab::Language, "", &["Time format"]),
+    (SettingsTab::Themes, "", &["QuickCSS", "Wallpaper", "Window Transparency"]),
+    (SettingsTab::About, "", &["Updates", "Update automatically"]),
+];
+
+/// What a search (in lower case) finds on a page: its sections, then its
+/// settings, each with the number of the section to go to.
+fn found(p: &Page, q: &str) -> Vec<(usize, &'static str)> {
+    let hit = |s: &str| crate::i18n::tr(s).to_lowercase().contains(q);
+    let settings = FINDABLE.iter().filter(|(tab, ..)| *tab == p.tab).flat_map(|(_, section, names)| {
+        let at = p.subs.iter().position(|s| s == section).unwrap_or(0);
+        names.iter().map(move |n| (at, *n))
+    });
+    p.subs.iter().copied().enumerate().chain(settings).filter(|(_, s)| hit(s)).collect()
+}
+
 /// A sidebar icon in a 20 px box centred on `c`.
 pub(super) fn nav_icon(ui: &Ui, name: &str, c: egui::Pos2, color: Color32) {
     match super::settings_icons::icon(name, color) {
@@ -950,6 +992,7 @@ impl RustCord {
             let card = Rect::from_min_size(side.min + vec2(13.0, 12.0), vec2(sw - 26.0, 56.0));
             if let Some(me) = self.store.me.clone() {
                 let resp = ui.interact(card, egui::Id::new("settings_card"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+                super::a11y(&resp, egui::WidgetType::Button, crate::i18n::tr("Edit Profiles"));
                 if resp.hovered() || self.settings_tab == SettingsTab::Profiles {
                     ui.painter().rect_filled(card, 8.0, overlay(0.08));
                 }
@@ -996,7 +1039,7 @@ impl RustCord {
                     let hit = |p: &Page| {
                         (p.tab != SettingsTab::RegisteredGames || games_on)
                             && (p.tab != SettingsTab::GameOverlay || cfg!(any(windows, target_os = "linux", target_os = "macos")))
-                            && (q.is_empty() || crate::i18n::tr(p.label).to_lowercase().contains(&q) || p.subs.iter().any(|s| crate::i18n::tr(s).to_lowercase().contains(&q)))
+                            && (q.is_empty() || crate::i18n::tr(p.label).to_lowercase().contains(&q) || !found(p, &q).is_empty())
                     };
                     if !pages.iter().any(hit) {
                         continue;
@@ -1016,6 +1059,7 @@ impl RustCord {
                     for p in pages.iter().filter(|p| hit(p)) {
                         let selected = self.settings_tab == p.tab;
                         let (row, resp) = ui.allocate_exact_size(vec2(sw - 26.0, 36.0), Sense::click());
+                        super::a11y(&resp, egui::WidgetType::Button, crate::i18n::tr(p.label));
                         let row = Rect::from_min_size(row.min + vec2(4.0, 0.0), vec2(sw - 34.0, 36.0));
                         if selected || resp.hovered() {
                             ui.painter().rect_filled(row, 8.0, overlay(if selected { 0.16 } else { 0.08 }));
@@ -1034,7 +1078,7 @@ impl RustCord {
                         if !(selected && q.is_empty()) && !searching && !(selected && !q.is_empty()) {
                             continue;
                         }
-                        let subs: Vec<(usize, &str)> = p.subs.iter().copied().enumerate().filter(|(_, s)| !searching || crate::i18n::tr(s).to_lowercase().contains(&q)).collect();
+                        let subs = if searching { found(p, &q) } else { p.subs.iter().copied().enumerate().collect() };
                         if subs.is_empty() {
                             continue;
                         }
@@ -1042,6 +1086,7 @@ impl RustCord {
                         let top = ui.cursor().top();
                         for (i, s) in &subs {
                             let (row, resp) = ui.allocate_exact_size(vec2(sw - 26.0, 32.0), Sense::click());
+                            super::a11y(&resp, egui::WidgetType::Button, crate::i18n::tr(s));
                             let on = selected && *i == active_sub;
                             let fg = if on || resp.hovered() { t.header_primary } else { t.interactive_normal };
                             text_line(ui, row.left() + 40.0, row.center().y, crate::i18n::tr(s), FontId::proportional(15.0), fg, row.width() - 44.0);
@@ -1052,7 +1097,10 @@ impl RustCord {
                                 self.settings_tab = p.tab;
                                 super::standing::close_page(ui.ctx());
                                 ui.data_mut(|d| {
-                                    d.insert_temp(jump_id(), *i);
+                                    // (A page with no sections has none to take the jump.)
+                                    if !p.subs.is_empty() {
+                                        d.insert_temp(jump_id(), *i);
+                                    }
                                     d.insert_temp(active_id, *i);
                                 });
                             }
@@ -1061,11 +1109,19 @@ impl RustCord {
                         ui.add_space(4.0);
                     }
                 }
+                if first {
+                    ui.horizontal(|ui| {
+                        ui.add_space(12.0);
+                        ui.set_max_width(sw - 38.0);
+                        ui.add(egui::Label::new(RichText::new(crate::i18n::tr("No results. Try a different search.")).size(14.0).color(t.text_muted)).wrap());
+                    });
+                }
                 ui.add_space(12.0);
                 let y = ui.cursor().top();
                 ui.painter().hline((ui.cursor().left() + 4.0)..=(ui.cursor().left() + sw - 30.0), y, Stroke::new(1.0_f32, t.border_subtle));
                 ui.add_space(12.0);
                 let (row, resp) = ui.allocate_exact_size(vec2(sw - 26.0, 36.0), Sense::click());
+                super::a11y(&resp, egui::WidgetType::Button, crate::i18n::tr("Log Out"));
                 let row = Rect::from_min_size(row.min + vec2(4.0, 0.0), vec2(sw - 34.0, 36.0));
                 if resp.hovered() {
                     ui.painter().rect_filled(row, 8.0, t.danger.gamma_multiply(0.15));
@@ -1096,6 +1152,7 @@ impl RustCord {
             }
             let x = Rect::from_center_size(pos2(modal.right() - 25.0, modal.top() + 25.0), vec2(32.0, 32.0));
             let xr = ui.interact(x, egui::Id::new("settings_close"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(crate::i18n::tr("Close (Esc)"));
+            super::a11y(&xr, egui::WidgetType::Button, crate::i18n::tr("Close"));
             if xr.hovered() {
                 ui.painter().rect_filled(x, 8.0, overlay(0.08));
             }
@@ -4737,5 +4794,37 @@ fn plan_name(plan: &str) -> &'static str {
         "590665532894740483" => "Server Boost Monthly",
         "590665538238152709" => "Server Boost Yearly",
         _ => "Subscription",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn page_of(tab: SettingsTab) -> &'static Page {
+        NAV.iter().flat_map(|(_, pages)| pages.iter()).find(|p| p.tab == tab).expect("a page in the sidebar")
+    }
+
+    #[test]
+    fn the_search_finds_settings_by_their_name() {
+        let names = |tab, q: &str| found(page_of(tab), q).into_iter().map(|(_, name)| name).collect::<Vec<_>>();
+        assert_eq!(names(SettingsTab::VoiceVideo, "echo"), ["Echo Cancellation"]);
+        // Sections first, and each setting leads to the section it is in.
+        assert_eq!(found(page_of(SettingsTab::VoiceVideo), "camera"), [(1, "Camera"), (1, "Mirror my own camera")]);
+        assert_eq!(names(SettingsTab::Language, "time"), ["Time format"]);
+        assert!(names(SettingsTab::Account, "echo").is_empty());
+    }
+
+    #[test]
+    fn searchable_settings_are_still_on_their_pages() {
+        let source = include_str!("settings.rs");
+        for (tab, section, names) in FINDABLE {
+            let subs = page_of(*tab).subs;
+            // (System has no General section on macOS.)
+            assert!(subs.is_empty() || subs.contains(section) || *section == "General", "no section {section}");
+            for name in *names {
+                assert!(source.matches(&format!("\"{name}\"")).count() > 1, "no setting is called {name} any more");
+            }
+        }
     }
 }

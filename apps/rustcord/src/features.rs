@@ -778,6 +778,8 @@ pub struct LocalPrefs {
     /// had it off as `close_to_tray`; a new name, so the default reaches
     /// everyone that file already says "off" for.)
     pub minimize_to_tray: bool,
+    /// The first X that only hid the window has said so (see `explain_tray`).
+    pub tray_explained: bool,
     /// Windows' own title bar and frame instead of RustCord's (Windows).
     /// None until chosen: RustCord's, unless the start-up check found the
     /// graphics driver drawing the frameless window out of place (see
@@ -1031,6 +1033,7 @@ impl Default for LocalPrefs {
             update_dismissed: String::new(),
             skin_tone: 0,
             minimize_to_tray: true,
+            tray_explained: false,
             windows_title_bar: None,
             window_buttons: None,
             frame_checked: String::new(),

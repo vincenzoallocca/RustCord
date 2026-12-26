@@ -6988,6 +6988,7 @@ impl RustCord {
                     // "+" upload button: a plain 20 px plus in a 32 px button, 12 px in.
                     ui.add_space(11.0);
                     let (row, b) = ui.allocate_exact_size(vec2(32.0, 56.0), Sense::click());
+                    super::a11y(&b, egui::WidgetType::Button, crate::i18n::tr("More Options"));
                     let r = Rect::from_center_size(row.center(), vec2(32.0, 32.0));
                     let open = self.compose.plus_menu.is_some_and(|(c, _, _)| c == ch);
                     let c = if b.hovered() || open { t.interactive_hover } else { t.interactive_normal };
