@@ -617,7 +617,10 @@ impl Capture {
         // video share continues and the transport sends no soundshare packets.
         let audio = audio.and_then(|send| {
             audio::Audio::start(send, ready, audio_epoch, app)
-                .inspect_err(|error| log::warn!("Go Live: sharing without system audio ({error})"))
+                .inspect_err(|error| {
+                    log::warn!("Go Live: sharing without system audio ({error})");
+                    crate::SILENT_SHARE.store(true, Ordering::Relaxed);
+                })
                 .ok()
         });
         Ok(Capture {

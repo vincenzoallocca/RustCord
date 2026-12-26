@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 226" width="900" height="226" role="img" aria-label="Rebuilding after a one-line change. Debug build: Default, hard disk 365 s, SSD, no debug info 125 s.">
+<style>text{font-family:"Segoe UI",system-ui,-apple-system,Helvetica,Arial,sans-serif;fill:#f4efe6}.t{font-size:22px;font-weight:700}.h{font-size:16px;font-weight:600}.l{font-size:15px;fill:#b9aca0}.b{font-size:15px;font-weight:700}.n{font-size:14px;fill:#b9aca0}</style>
+<rect width="900" height="226" fill="#14110f"/><rect width="900" height="6" fill="#d8402a"/>
+<text x="32" y="48" class="t">Rebuilding after a one-line change</text>
+<text x="32" y="92" class="h">Debug build</text><text x="868" y="92" class="n" text-anchor="end">66% less</text>
+<text x="236" y="134" class="l" text-anchor="end">Default, hard disk</text>
+<path d="M250 118h496a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4h-496z" fill="#8f8379"/>
+<text x="760" y="134" class="l">365 s</text>
+<text x="236" y="164" class="b" text-anchor="end">SSD, no debug info</text>
+<path d="M250 148h167a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4h-167z" fill="#d8402a"/>
+<text x="431" y="164" class="b">125 s</text>
+<path d="M250 114V174" stroke="#b9aca0" stroke-width="1"/>
+<text x="32" y="206" class="n">Shorter is better. The first is one run, the second the mean of 3.</text>
+</svg>

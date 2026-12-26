@@ -25,7 +25,7 @@ issue first, so nobody spends a weekend on something that can't be merged.
 
 ## Getting set up
 
-The README's [Quick Start](README.md#quick-start) has the tools and commands for Windows, Linux
+The guide's [Quick Start](docs/guide.md#quick-start) has the tools and commands for Windows, Linux
 and macOS. The short version:
 
 ```sh
@@ -37,7 +37,7 @@ cargo clippy --workspace   # lints
 Use demo mode for UI work: it needs no account and comes with servers, channels, messages and
 embeds to try things on. Debug builds also turn on the developer switches (`RUSTCORD_DEV_*`, `RUSTCORD_DUMP_*`).
 
-Build failing? The README lists the [usual causes and their fixes](README.md#build-problems).
+Build failing? The guide lists the [usual causes and their fixes](docs/guide.md#build-problems).
 
 Every pull request that changes RustCord's code is built and tested on Windows, Linux and macOS by GitHub Actions
 ([windows.yml](.github/workflows/windows.yml), [linux.yml](.github/workflows/linux.yml),
@@ -84,7 +84,7 @@ code, commented-out blocks, debug output, experiments or personal paths behind. 
 
 ## Rencord plugins
 
-The README's [Writing a plugin](README.md#rencord) shows the plugin API. A plugin lives in
+The guide's [Writing a plugin](docs/guide.md#rencord) shows the plugin API. A plugin lives in
 `crates/rencord/src/plugins/` and is registered in `plugins::builtin()`.
 
 - New plugins start switched off (`default_enabled: false`). Anything that relaxes a safety

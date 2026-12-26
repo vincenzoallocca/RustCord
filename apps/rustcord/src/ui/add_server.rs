@@ -209,7 +209,7 @@ fn button(ui: &mut Ui, t: &Theme, r: Rect, id: &str, label: &str, brand: bool, e
         let fill = if !enabled { t.accent.gamma_multiply(0.5) } else if resp.hovered() { t.accent_hover() } else { t.accent };
         (fill, crate::style::rgba(255, 255, 255, 20), Color32::WHITE)
     } else {
-        (if resp.hovered() { mod_subtle(0.2) } else { mod_subtle(0.12) }, mod_subtle(0.16), Color32::from_rgb(220, 220, 223))
+        (if resp.hovered() { mod_subtle(0.2) } else { mod_subtle(0.12) }, mod_subtle(0.16), t.header_primary)
     };
     ui.painter().rect(r, 8.0, fill, Stroke::new(1.0_f32, stroke));
     ui.painter().text(r.center(), Align2::CENTER_CENTER, crate::i18n::tr(label), medium(16.0), text);

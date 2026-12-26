@@ -189,7 +189,7 @@ impl RustCord {
             let b2 = Rect::from_min_size(pos2(x, y + 48.0), vec2(w, 40.0));
             let r2 = ui.interact(b2, egui::Id::new("tag_adopt_edit"), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
             p.rect_filled(b2, 8.0, rgba(151, 151, 159, if r2.hovered() { 51 } else { 31 }));
-            p.text(b2.center(), Align2::CENTER_CENTER, tr("Edit Profile"), medium(16.0), Color32::from_rgb(220, 220, 223));
+            p.text(b2.center(), Align2::CENTER_CENTER, tr("Edit Profile"), medium(16.0), t.header_primary);
             edit = r2.clicked();
 
             close = super::guild_pages::close_button(ui, &t, pos2(card.right() - 32.0, card.top() + 32.0), "tag_adopt");
