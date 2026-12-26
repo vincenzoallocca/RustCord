@@ -125,8 +125,8 @@ The program is `target\release\rustcord.exe`. Building on [Linux and macOS](docs
 is in the guide, but this fork has only been tried on Windows 11. Trouble?
 [Usual causes and fixes](docs/guide.md#build-problems).
 
-A copy you build doesn't update itself: run `git pull` and build again. Releases that RustCord
-offers under **Settings → About** are the original's, without this fork's changes.
+A copy you build doesn't update itself: run `git pull` and build again. Update checks look at
+this fork's own releases.
 
 <a id="faster-rebuilds"></a>
 ### Faster rebuilds
