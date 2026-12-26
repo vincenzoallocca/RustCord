@@ -1,5 +1,5 @@
 # Flatpak manifest for RustCord. Builds from this checkout and installs with the
-# GNOME runtime's WebKitGTK 4.1 and GStreamer. See README.md, "Linux
+# GNOME runtime's WebKitGTK 4.1 and GStreamer. See docs/guide.md, "Linux
 # (experimental)", for the flatpak-builder command.
 app-id: app.rustcord.RustCord
 runtime: org.gnome.Platform

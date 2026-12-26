@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 482" width="900" height="482" role="img" aria-label="Discord and this fork on the same PC. Private memory, signed in: Discord 686 MB, This fork 149 MB. CPU time over 10 idle seconds: Discord 156 ms, This fork 16 ms. Size on disk: Discord 480 MB, This fork 71 MB.">
+<style>text{font-family:"Segoe UI",system-ui,-apple-system,Helvetica,Arial,sans-serif;fill:#f4efe6}.t{font-size:22px;font-weight:700}.h{font-size:16px;font-weight:600}.l{font-size:15px;fill:#b9aca0}.b{font-size:15px;font-weight:700}.n{font-size:14px;fill:#b9aca0}</style>
+<rect width="900" height="482" fill="#14110f"/><rect width="900" height="6" fill="#d8402a"/>
+<text x="32" y="48" class="t">Discord and this fork on the same PC</text>
+<text x="32" y="92" class="h">Private memory, signed in</text><text x="868" y="92" class="n" text-anchor="end">78% less</text>
+<text x="236" y="134" class="l" text-anchor="end">Discord</text>
+<path d="M250 118h496a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4h-496z" fill="#8f8379"/>
+<text x="760" y="134" class="l">686 MB</text>
+<text x="236" y="164" class="b" text-anchor="end">This fork</text>
+<path d="M250 148h105a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4h-105z" fill="#d8402a"/>
+<text x="369" y="164" class="b">149 MB</text>
+<path d="M250 114V174" stroke="#b9aca0" stroke-width="1"/>
+<text x="32" y="220" class="h">CPU time over 10 idle seconds</text><text x="868" y="220" class="n" text-anchor="end">90% less</text>
+<text x="236" y="262" class="l" text-anchor="end">Discord</text>
+<path d="M250 246h496a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4h-496z" fill="#8f8379"/>
+<text x="760" y="262" class="l">156 ms</text>
+<text x="236" y="292" class="b" text-anchor="end">This fork</text>
+<path d="M250 276h47a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4h-47z" fill="#d8402a"/>
+<text x="311" y="292" class="b">16 ms</text>
+<path d="M250 242V302" stroke="#b9aca0" stroke-width="1"/>
+<text x="32" y="348" class="h">Size on disk</text><text x="868" y="348" class="n" text-anchor="end">85% less</text>
+<text x="236" y="390" class="l" text-anchor="end">Discord</text>
+<path d="M250 374h496a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4h-496z" fill="#8f8379"/>
+<text x="760" y="390" class="l">480 MB</text>
+<text x="236" y="420" class="b" text-anchor="end">This fork</text>
+<path d="M250 404h70a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4h-70z" fill="#d8402a"/>
+<text x="334" y="420" class="b">71 MB</text>
+<path d="M250 370V430" stroke="#b9aca0" stroke-width="1"/>
+<text x="32" y="462" class="n">Shorter is better.</text>
+</svg>
