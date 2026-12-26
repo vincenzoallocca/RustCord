@@ -438,7 +438,8 @@ Still stuck? [Report it](https://github.com/VRonGitHub/RustCord/issues/new?templ
 - Friends page (online, all, pending, blocked), quick switcher, invites, muting and notification levels
 - Remembers where you were in every server and chat, also after a restart
 - Desktop notifications, and a tray icon: closing the window leaves RustCord running there, as in
-  Discord (System → General → Minimize RustCord to System Tray)
+  Discord (System → General → Minimize RustCord to System Tray); the first time, a notification
+  says so
 - Opens on the monitor, at the place and size it was closed at (Windows)
 
 </details>
@@ -505,7 +506,7 @@ Still stuck? [Report it](https://github.com/VRonGitHub/RustCord/issues/new?templ
   along the top, so the channels and chat get the full width
 - Discord's font (gg sans, downloaded from Discord at the first start), icons and layout sizes, including a resizable sidebar
 - RustCord's menus and settings in all 32 of Discord's languages, following your account's
-  language (Settings → Language & Time)
+  language (Settings → Language & Time), or your PC's until you log in
 - Vencord and BetterDiscord themes, a themes folder and wallpapers through [Rencord](#rencord)
 - High Performance Mode (Settings → Process Viewer) stops animations and moving pictures, for
   slower PCs
