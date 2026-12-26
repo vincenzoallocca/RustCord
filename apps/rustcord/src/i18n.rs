@@ -10,6 +10,7 @@
 //! a few hundred KB), and a lookup is a hash of the English and a binary
 //! search, with no allocation. English costs nothing.
 
+use std::borrow::Cow;
 use std::fmt::{Display, Write};
 use std::io::Read;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -39,6 +40,13 @@ static CURRENT: AtomicUsize = AtomicUsize::new(ENGLISH);
 pub fn init() {
     if crate::diagnostics::dev_var_os("RUSTCORD_DEV_LANG").is_some() {
         set_locale("en-US");
+    }
+}
+
+/// The PC's language, while no account says which (the first login page).
+pub fn follow_pc() {
+    if let Some(l) = crate::browser_locale::pc_languages().first() {
+        set_locale(l);
     }
 }
 
@@ -74,6 +82,39 @@ pub fn trf(template: &str, args: &[(&str, &dyn Display)]) -> String {
     trf_in(CURRENT.load(Ordering::Relaxed), template, args)
 }
 
+/// What went wrong as a person reads it, in RustCord's language: the request
+/// layer's technical words ("couldn't reach Discord (error sending request:
+/// …)", "Discord returned 403: Missing Permissions") become what to do about
+/// it, or Discord's own explanation without the status. Any other text stays
+/// as it is. (The technical one is in the log.)
+pub fn plain_error(text: &str) -> Cow<'_, str> {
+    plain_error_in(CURRENT.load(Ordering::Relaxed), text)
+}
+
+fn plain_error_in(lang: usize, text: &str) -> Cow<'_, str> {
+    const REFUSED: &str = "Discord returned ";
+    let plain = |at: usize, what: &str| Cow::Owned(format!("{}{what}", &text[..at]));
+    if let Some(at) = text.find("couldn't reach Discord (").or_else(|| text.find("couldn't read Discord's answer (")) {
+        return plain(at, tr_in(lang, "Discord can't be reached. Check your internet connection and try again."));
+    }
+    if let Some(at) = text.find("rate limited too many times") {
+        return plain(at, tr_in(lang, "Discord is asking you to slow down. Wait a moment, then try again."));
+    }
+    let Some((at, status, why)) = text.find(REFUSED).and_then(|at| {
+        let (status, why) = text[at + REFUSED.len()..].split_once(':')?;
+        Some((at, status.parse::<u16>().ok()?, why.trim()))
+    }) else {
+        return Cow::Borrowed(text);
+    };
+    plain(at, match why {
+        _ if status >= 500 => tr_in(lang, "Discord is having problems right now. Try again in a few minutes."),
+        "Missing Permissions" | "Missing Access" => tr_in(lang, "Discord says you don't have permission to do this."),
+        // (A web page or raw data instead of a sentence.)
+        _ if why.is_empty() || why.starts_with(['<', '{']) => tr_in(lang, "Something went wrong. Try again."),
+        _ => why,
+    })
+}
+
 /// The pack for a Discord locale; [`ENGLISH`] for one with none. A bare
 /// language ("es", "pt", "zh") gets the variant Discord shows by default.
 fn lang_index(locale: &str) -> usize {
@@ -106,7 +147,7 @@ fn trf_in(lang: usize, template: &str, args: &[(&str, &dyn Display)]) -> String 
         Some(t) => t,
         None => template,
     };
-    fill(text, args)
+    fill(lang, text, args)
 }
 
 /// The translation of `english` in pack `lang`, if it has one.
@@ -222,9 +263,10 @@ fn plural_category(locale: &str, n: u64) -> &'static str {
     }
 }
 
-/// `text` with each `{name}` of `args` replaced by its value, in one pass.
-/// A `{…}` that names no argument stays as it is.
-fn fill(text: &str, args: &[(&str, &dyn Display)]) -> String {
+/// `text` with each `{name}` of `args` replaced by its value, in one pass. A
+/// failure (`{e}`, `{error}`) is said plainly (see [`plain_error`]). A `{…}`
+/// that names no argument stays as it is.
+fn fill(lang: usize, text: &str, args: &[(&str, &dyn Display)]) -> String {
     let mut out = String::with_capacity(text.len() + 16);
     let mut rest = text;
     while let Some(open) = rest.find('{') {
@@ -233,7 +275,11 @@ fn fill(text: &str, args: &[(&str, &dyn Display)]) -> String {
         let arg = after.find('}').and_then(|close| args.iter().find(|(k, _)| *k == &after[..close]).map(|(_, v)| (close, v)));
         match arg {
             Some((close, v)) => {
-                let _ = write!(out, "{v}");
+                if matches!(&after[..close], "e" | "error") {
+                    out.push_str(&plain_error_in(lang, &v.to_string()));
+                } else {
+                    let _ = write!(out, "{v}");
+                }
                 rest = &after[close + 1..];
             }
             None => {
@@ -291,6 +337,33 @@ mod tests {
     }
 
     #[test]
+    fn failures_are_said_plainly() {
+        let it = lang("it");
+        let plain = |e: &str| plain_error_in(it, e).into_owned();
+        let offline = "Discord non è raggiungibile. Controlla la connessione a internet e riprova.";
+        assert_eq!(plain("couldn't reach Discord (error sending request: client error (Connect): dns error)"), offline);
+        assert_eq!(plain("couldn't read Discord's answer (operation timed out)"), offline);
+        // In a sentence too, and with what was said before it.
+        assert_eq!(trf_in(it, "Couldn't open DM: {e}", &[("e", &"couldn't reach Discord (timed out)")]), format!("{} {offline}", trf_in(it, "Couldn't open DM: {e}", &[("e", &"")]).trim()));
+        assert_eq!(plain("Emoji: couldn't reach Discord (timed out)"), format!("Emoji: {offline}"));
+        // Discord's own words stay, without the status; web pages and raw data don't show.
+        assert_eq!(plain("Discord returned 400: Non puoi farlo: aspetta"), "Non puoi farlo: aspetta");
+        assert_eq!(plain("Discord returned 403: Missing Permissions"), tr_in(it, "Discord says you don't have permission to do this."));
+        assert_eq!(plain("Discord returned 502: <html>Bad gateway</html>"), tr_in(it, "Discord is having problems right now. Try again in a few minutes."));
+        assert_eq!(plain("Discord returned 400: {\"captcha_key\":[]}"), "Qualcosa è andato storto. Riprova.");
+        // Anything else is left alone.
+        for other in ["Accesso negato. (os error 5)", "", "Discord returned nothing", "{e}"] {
+            assert_eq!(plain(other), other);
+        }
+        // Every language says what to do in its own words.
+        for l in LOCALES.iter().filter(|l| !l.starts_with("en-")) {
+            for e in ["couldn't reach Discord (x)", "rate limited too many times on /x", "Discord returned 503: x", "Discord returned 403: Missing Access"] {
+                assert_ne!(plain_error_in(lang(l), e), plain_error_in(ENGLISH, e), "{l}: {e}");
+            }
+        }
+    }
+
+    #[test]
     fn plural_categories() {
         let cats = |l: &str, ns: &[u64]| ns.iter().map(|n| plural_category(l, *n)).collect::<Vec<_>>();
         assert_eq!(cats("ru", &[1, 2, 5, 11, 21, 22, 0]), ["one", "few", "many", "many", "one", "few", "many"]);
@@ -319,8 +392,8 @@ mod tests {
 
     #[test]
     fn values_fill_their_placeholders() {
-        assert_eq!(fill("{a} and {b}, {a}", &[("a", &1), ("b", &"two")]), "1 and two, 1");
-        assert_eq!(fill("{unknown} {", &[("a", &1)]), "{unknown} {");
+        assert_eq!(fill(ENGLISH, "{a} and {b}, {a}", &[("a", &1), ("b", &"two")]), "1 and two, 1");
+        assert_eq!(fill(ENGLISH, "{unknown} {", &[("a", &1)]), "{unknown} {");
         assert_eq!(count(&"1,234"), Some(1234));
         assert_eq!(count(&2.5), None);
     }
