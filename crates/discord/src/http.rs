@@ -1059,6 +1059,8 @@ impl Http {
                 Err(e) => {
                     let e = api_error(e);
                     Sent::done(&mut trace, None, 0, Some(e.clone()));
+                    // (Here and not only in the answer: what people read leaves the details out.)
+                    log::warn!("{method} {} failed ({e})", path_shape(path));
                     return Err(anyhow!("couldn't reach Discord ({e})"));
                 }
             };

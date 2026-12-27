@@ -224,6 +224,7 @@ fn option_row(ui: &mut Ui, selected: bool, emoji: Option<&str>, text: WidgetText
     let lead = if emoji.is_some() { 28.0 } else { 0.0 };
     let galley = one_line(ui, &t, text, w - 8.0 - lead - 32.0);
     let (rect, resp) = ui.allocate_exact_size(vec2(w, ROW), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, resp.enabled(), selected, galley.text()));
     if ui.is_rect_visible(rect) {
         let fill = if selected {
             t.controls.active

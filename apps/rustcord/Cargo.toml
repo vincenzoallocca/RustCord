@@ -10,6 +10,7 @@ rust-version.workspace = true
 discord = { path = "../../crates/discord" }
 rencord = { path = "../../crates/rencord" }
 nowplaying = { path = "../../crates/nowplaying" }
+pixels = { path = "../../crates/pixels" }
 voice = { path = "../../crates/voice" }
 chrono = "0.4"
 # The PC's time zone for the client identity (already in the graph through chrono).

@@ -60,7 +60,7 @@ pub fn from_login_page(text: &str) {
 
 /// The PC's display languages, most wanted first ("pt-BR", "en-US").
 #[cfg(windows)]
-fn pc_languages() -> Vec<String> {
+pub(crate) fn pc_languages() -> Vec<String> {
     use windows::core::PWSTR;
     use windows::Win32::Globalization::{GetUserPreferredUILanguages, MUI_LANGUAGE_NAME};
     let (mut count, mut len) = (0u32, 0u32);
@@ -82,7 +82,7 @@ fn pc_languages() -> Vec<String> {
 
 /// The PC's languages from the usual variables ("pt_BR.UTF-8" → "pt-BR").
 #[cfg(not(windows))]
-fn pc_languages() -> Vec<String> {
+pub(crate) fn pc_languages() -> Vec<String> {
     let list = ["LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"].iter().find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty())).unwrap_or_default();
     list.split(':')
         .map(|l| l.split(['.', '@']).next().unwrap_or("").replace('_', "-"))

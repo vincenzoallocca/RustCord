@@ -577,7 +577,7 @@ impl LoginView {
                 }
             })
             .with_bounds(bounds(rect, pixels_per_point));
-        let view = build_hidden(builder, parent).map_err(|e| format!("Couldn't open Discord's login page: {e}"))?;
+        let view = build_hidden(builder, parent).map_err(|e| e.to_string())?;
         let (send_failed, failed) = sync_channel(1);
         let unreachable = Arc::new(AtomicBool::new(false));
         #[cfg(windows)]

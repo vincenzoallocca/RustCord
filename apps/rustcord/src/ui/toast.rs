@@ -227,7 +227,7 @@ impl RustCord {
     pub fn toast_failure(&mut self, text: impl Into<String>) {
         let text = text.into();
         log::warn!("toast: {text}");
-        self.toasts.push(text, ToastKind::Failure);
+        self.toasts.push(crate::i18n::plain_error(&text).into_owned(), ToastKind::Failure);
     }
 
     /// An Inbox notice (Discord's for reminders, bookmarks and scheduled

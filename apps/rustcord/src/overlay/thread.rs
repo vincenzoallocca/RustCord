@@ -7,7 +7,7 @@
 //! windows, runs the thread's loop, and hands it the pointer and the keys.
 
 use super::model::{Action, ImageKey, Model};
-use super::raster::{self, Textures};
+use pixels::raster::{self, Textures};
 use super::ui;
 use eframe::egui::{self, pos2, vec2, Pos2, Rect, Vec2};
 use std::collections::HashMap;

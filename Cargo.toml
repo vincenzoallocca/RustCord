@@ -1,10 +1,10 @@
 [workspace]
 resolver = "2"
-members = ["crates/discord", "crates/nowplaying", "crates/nowplaying-mac-helper", "crates/rencord", "crates/voice", "apps/rustcord", "apps/setup"]
+members = ["crates/discord", "crates/nowplaying", "crates/nowplaying-mac-helper", "crates/pixels", "crates/rencord", "crates/voice", "apps/rustcord", "apps/setup"]
 # Everything but the Windows installer: `cargo run` at the root starts RustCord,
 # and `cargo build` builds only RustCord. build-installer.cmd builds the
 # installer by name (-p rustcord-setup), and --workspace still takes it in.
-default-members = ["crates/discord", "crates/nowplaying", "crates/rencord", "crates/voice", "apps/rustcord"]
+default-members = ["crates/discord", "crates/nowplaying", "crates/pixels", "crates/rencord", "crates/voice", "apps/rustcord"]
 
 [workspace.package]
 version = "0.4.58"
@@ -19,8 +19,96 @@ rust-version = "1.98"
 opt-level = 2
 
 [profile.release]
-lto = "thin"
+# Small by default; the hot crates are listed below. No panic = "abort": a broken picture or
+# mod is caught (catch_unwind) instead of closing RustCord.
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
 strip = true
+
+[profile.release.package]
+# The app's per-pixel loops: the game overlay and shrunk video frames
+pixels = { opt-level = 3 }
+# Encrypts and decrypts every packet of a call
+davey = { opt-level = 3 }
+# Drawing
+egui = { opt-level = 3 }
+epaint = { opt-level = 3 }
+emath = { opt-level = 3 }
+ecolor = { opt-level = 3 }
+egui_glow = { opt-level = 3 }
+ab_glyph = { opt-level = 3 }
+ab_glyph_rasterizer = { opt-level = 3 }
+rustybuzz = { opt-level = 3 }
+tiny-skia = { opt-level = 3 }
+tiny-skia-path = { opt-level = 3 }
+# Pictures and packed data
+image = { opt-level = 3 }
+image-webp = { opt-level = 3 }
+"png@0.17.16" = { opt-level = 3 }
+"png@0.18.1" = { opt-level = 3 }
+"gif@0.12.0" = { opt-level = 3 }
+"gif@0.14.2" = { opt-level = 3 }
+jpeg-decoder = { opt-level = 3 }
+zune-jpeg = { opt-level = 3 }
+fdeflate = { opt-level = 3 }
+"miniz_oxide@0.8.9" = { opt-level = 3 }
+"miniz_oxide@0.9.1" = { opt-level = 3 }
+simd-adler32 = { opt-level = 3 }
+weezl = { opt-level = 3 }
+lz4_flex = { opt-level = 3 }
+"brotli-decompressor@5.0.3" = { opt-level = 3 }
+"brotli-decompressor@6.4.2" = { opt-level = 3 }
+memchr = { opt-level = 3 }
+wuff = { opt-level = 3 }
+# Sound, calls and Go Live (the C and C++ libraries take their level from here too)
+voice = { opt-level = 3 }
+cpal = { opt-level = 3 }
+dasp_sample = { opt-level = 3 }
+rtrb = { opt-level = 3 }
+nnnoiseless = { opt-level = 3 }
+sonora = { opt-level = 3 }
+libopus_sys = { opt-level = 3 }
+openh264-sys2 = { opt-level = 3 }
+rayon = { opt-level = 3 }
+rayon-core = { opt-level = 3 }
+rodio = { opt-level = 3 }
+symphonia-core = { opt-level = 3 }
+symphonia-bundle-flac = { opt-level = 3 }
+symphonia-bundle-mp3 = { opt-level = 3 }
+symphonia-codec-aac = { opt-level = 3 }
+symphonia-codec-vorbis = { opt-level = 3 }
+symphonia-codec-alac = { opt-level = 3 }
+symphonia-format-isomp4 = { opt-level = 3 }
+sonora-aec3 = { opt-level = 3 }
+sonora-agc2 = { opt-level = 3 }
+sonora-common-audio = { opt-level = 3 }
+sonora-fft = { opt-level = 3 }
+sonora-ns = { opt-level = 3 }
+sonora-simd = { opt-level = 3 }
+# Encryption
+ring = { opt-level = 3 }
+btls-sys = { opt-level = 3 }
+aes = { opt-level = 3 }
+aes-gcm = { opt-level = 3 }
+ghash = { opt-level = 3 }
+polyval = { opt-level = 3 }
+"chacha20@0.9.1" = { opt-level = 3 }
+"chacha20@0.10.2" = { opt-level = 3 }
+chacha20poly1305 = { opt-level = 3 }
+poly1305 = { opt-level = 3 }
+curve25519-dalek = { opt-level = 3 }
+"sha1@0.10.7" = { opt-level = 3 }
+"sha1@0.11.0" = { opt-level = 3 }
+sha2 = { opt-level = 3 }
+# The rest of the hot code: memory, on-device translation, mods
+libmimalloc-sys = { opt-level = 3 }
+"hashbrown@0.15.5" = { opt-level = 3 }
+"hashbrown@0.17.1" = { opt-level = 3 }
+fxtranslate = { opt-level = 3 }
+zstd-sys = { opt-level = 3 }
+wasmi = { opt-level = 3 }
+wasmi_core = { opt-level = 3 }
 
 # The voice crate's patched dependencies (from Serein, see crates/voice/NOTICE.md):
 # davey without openmls' `js` feature, hpke-rs with a security backport.

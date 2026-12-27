@@ -33,7 +33,6 @@
 
 mod detect;
 mod model;
-mod raster;
 mod thread;
 mod ui;
 #[cfg(windows)]
@@ -972,7 +971,7 @@ mod tests {
             ctx.style_mut(|s| s.interaction.selectable_labels = false);
             let mut state = ui::State::default();
             state.panel = panel;
-            let mut textures = raster::Textures::default();
+            let mut textures = pixels::raster::Textures::default();
             let mut out = ui::Output::default();
             // Enough frames for areas to size themselves (on their first)
             // and fade in (egui counts 1/60 s a frame here).
@@ -992,7 +991,7 @@ mod tests {
             let full = full.unwrap();
             let prims = ctx.tessellate(full.shapes, full.pixels_per_point);
             let mut bgra = vec![0u8; w * h * 4];
-            raster::draw(&prims, &textures, 1.0, &mut raster::Target { bgra: &mut bgra, width: w, height: h, origin: [0, 0] });
+            pixels::raster::draw(&prims, &textures, 1.0, &mut pixels::raster::Target { bgra: &mut bgra, width: w, height: h, origin: [0, 0] });
             // Over a grey "game" so see-through parts show.
             let rgb: Vec<u8> = bgra
                 .chunks_exact(4)

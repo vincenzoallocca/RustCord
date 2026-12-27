@@ -13,7 +13,7 @@
 
 param([Parameter(Mandatory = $true)][string]$Version)
 $ErrorActionPreference = 'Stop'
-$repo = 'VRonGitHub/RustCord'
+$repo = 'vincenzoallocca/RustCord'
 $tag = "v$Version"
 $sign = Join-Path $PSScriptRoot 'target\release\rustcord-sign.exe'
 if (-not (Test-Path $sign)) { throw "rustcord-sign isn't built: run build-installer.cmd first." }

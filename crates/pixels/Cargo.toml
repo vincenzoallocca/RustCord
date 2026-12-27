@@ -1,0 +1,12 @@
+[package]
+name = "pixels"
+description = "Drawing without a GPU and shrinking pictures: the app's per-pixel loops"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+# egui's shapes and textures, at the version RustCord uses.
+epaint = "0.29"

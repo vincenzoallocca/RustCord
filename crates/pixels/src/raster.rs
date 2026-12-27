@@ -9,8 +9,8 @@
 //! grey (non-LCD) text: the atlas holds three texels per pixel, one per
 //! subpixel, averaged here.
 
-use eframe::egui::epaint::textures::TexturesDelta;
-use eframe::egui::epaint::{ClippedPrimitive, ImageData, Primitive, TextureId, Vertex};
+use epaint::textures::TexturesDelta;
+use epaint::{ClippedPrimitive, ImageData, Primitive, TextureId, Vertex};
 use std::collections::HashMap;
 
 /// A texture's texels, as the overlay keeps them.
@@ -356,8 +356,8 @@ fn blend(dst: &mut [u8], src: [u8; 4]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eframe::egui::epaint::{Color32, ColorImage, ImageDelta, Mesh, Pos2, Rect};
-    use eframe::egui::TextureOptions;
+    use epaint::{Color32, ColorImage, ImageDelta, Mesh, Pos2, Rect};
+    use epaint::textures::TextureOptions;
 
     fn textures_with_white() -> Textures {
         let mut t = Textures::default();
